@@ -200,7 +200,9 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        moveTaskToBack(true);
+        // prima chiude menu e schermate aperte nella pagina; se non c'è niente da chiudere, va in secondo piano
+        if (web == null) { moveTaskToBack(true); return; }
+        web.evaluateJavascript("window.mmBack?mmBack():false", r -> { if (!"true".equals(r)) moveTaskToBack(true); });
     }
 
     @Override
