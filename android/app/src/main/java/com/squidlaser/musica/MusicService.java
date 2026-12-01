@@ -39,6 +39,15 @@ public class MusicService extends Service {
 
     private static MusicService self;
 
+    // ---------- registro Android (per la schermata Diagnostica) ----------
+    private static final java.util.ArrayDeque<String> NLOG = new java.util.ArrayDeque<>();
+    static synchronized void nlog(String m) {
+        String ts = new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ITALY).format(new java.util.Date());
+        NLOG.addLast(ts + " [android] " + m);
+        while (NLOG.size() > 120) NLOG.removeFirst();
+    }
+    static synchronized String nlogText() { return android.text.TextUtils.join("\n", NLOG); }
+
     private MediaSession session;
     private AudioManager am;
     private AudioFocusRequest focusReq;
@@ -97,6 +106,7 @@ public class MusicService extends Service {
     public void onCreate() {
         super.onCreate();
         self = this;
+        nlog("servizio avviato");
         am = (AudioManager) getSystemService(AUDIO_SERVICE);
 
         NotificationManager nm = getSystemService(NotificationManager.class);
@@ -108,8 +118,8 @@ public class MusicService extends Service {
 
         session = new MediaSession(this, "SquidSound");
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { send("play"); }
-            @Override public void onPause() { send("pause"); }
+            @Override public void onPlay() { nlog("schermata di blocco/cuffie: play"); send("play"); }
+            @Override public void onPause() { nlog("schermata di blocco/cuffie: pausa"); send("pause"); }
             @Override public void onSkipToNext() { send("next"); }
             @Override public void onSkipToPrevious() { send("prev"); }
             @Override public void onSeekTo(long ms) { send("seek:" + ms); }
@@ -137,6 +147,7 @@ public class MusicService extends Service {
                 publish();
             } else if (ACTION_CMD.equals(intent.getAction())) {
                 String c = intent.getStringExtra("c");
+                nlog("tasto notifica: " + c);
                 if ("dismiss".equals(c)) {                      // notifica tolta a mano
                     if (!playing) stopSelf();
                 } else {
@@ -217,12 +228,13 @@ public class MusicService extends Service {
     // ---------- cuffie staccate e chiamate ----------
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) send("pause");
+            if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) { nlog("cuffie staccate"); send("pause"); }
         }
     };
 
     private final AudioManager.OnAudioFocusChangeListener focus = change -> {
         // la pagina stessa potrebbe chiedere il focus subito dopo di noi: quelle perdite le ignoriamo
+        nlog("focus audio: " + change);
         if (SystemClock.elapsedRealtime() - focusRequestedAt < 1500 && change == AudioManager.AUDIOFOCUS_LOSS) return;
         switch (change) {
             case AudioManager.AUDIOFOCUS_LOSS:
@@ -246,7 +258,8 @@ public class MusicService extends Service {
             noisyRegistered = true;
         }
         focusRequestedAt = SystemClock.elapsedRealtime();
-        if (!focusEnabled()) return;
+        if (!focusEnabled()) { nlog("focus audio disattivato"); return; }
+        nlog("chiedo focus audio");
         if (Build.VERSION.SDK_INT >= 26) {
             if (focusReq == null) {
                 focusReq = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -276,12 +289,14 @@ public class MusicService extends Service {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
+        nlog("app tolta dalle recenti");
         // app chiusa dalle recenti: si ferma tutto
         stopSelf();
     }
 
     @Override
     public void onDestroy() {
+        nlog("servizio chiuso");
         handler.removeCallbacks(idleStop);
         if (playing) { playing = false; onStopPlaying(); }
         if (noisyRegistered) { try { unregisterReceiver(noisy); } catch (Exception ignored) { } }

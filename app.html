@@ -279,6 +279,32 @@ async function removeTests(){
   render();
 }
 
+/* ---------- Diagnostica: registro di cosa succede quando si preme play ---------- */
+const LOG=(()=>{try{return JSON.parse(localStorage.getItem('mm-log')||'[]');}catch(e){return [];}})();
+let logT=null;
+function mmLog(msg){
+  const d=new Date(),ts=d.toTimeString().slice(0,8)+'.'+String(d.getMilliseconds()).padStart(3,'0');
+  let st='';try{st=` [p=${audio.paused?1:0} t=${(audio.currentTime||0).toFixed(1)} rs=${audio.readyState} ns=${audio.networkState} ctx=${(()=>{try{return actx?actx.state:'-'}catch(e){return '-'}})()} vis=${document.visibilityState}]`;}catch(e){}
+  LOG.push(ts+' '+msg+st);if(LOG.length>250)LOG.splice(0,LOG.length-250);
+  clearTimeout(logT);logT=setTimeout(()=>{try{localStorage.setItem('mm-log',JSON.stringify(LOG));}catch(e){}},400);
+}
+window.mmLog=mmLog;
+function openDiag(){
+  const info=`v${(window.AndroidApp&&AndroidApp.version)?AndroidApp.version():'web'} · ${navigator.userAgent}`;
+  openSheet(`<h3>Diagnostica</h3>
+    <p class="sub" style="margin:0 6px 10px;white-space:normal">Riproduci il problema, poi torna qui, tocca <b>Copia</b> e incolla il testo nella chat con Claude.</p>
+    <textarea id="dTxt" readonly style="width:100%;height:46vh;background:#04101e;color:#cfe3f3;border:1px solid var(--line);border-radius:10px;font:11px/1.35 monospace;padding:8px"></textarea>
+    <div class="actions"><button class="pill" id="dClr">Svuota</button><button class="pill" id="dX">Chiudi</button><button class="pill accent" id="dCp">Copia</button></div>`);
+  let nat='';try{if(window.AndroidApp&&AndroidApp.nativeLog)nat=AndroidApp.nativeLog();}catch(e){}
+  $('dTxt').value=info+'\n--- APP ---\n'+LOG.join('\n')+(nat?'\n--- ANDROID ---\n'+nat:'');
+  $('dX').onclick=closeSheet;
+  $('dClr').onclick=()=>{LOG.length=0;try{localStorage.removeItem('mm-log');}catch(e){}$('dTxt').value=info+'\n';};
+  $('dCp').onclick=async()=>{const t=$('dTxt');let ok=false;
+    try{await navigator.clipboard.writeText(t.value);ok=true;}catch(e){}
+    if(!ok){try{t.removeAttribute('readonly');t.select();ok=document.execCommand('copy');t.setAttribute('readonly','');}catch(e){}}
+    toast(ok?'Copiato: incollalo nella chat':'Tieni premuto sul testo per copiarlo');};
+}
+
 /* ---------- Impostazioni ---------- */
 window.mmSettings={blur:1.5,spk:1,res:'mid'};
 const RES={low:{w:360,bub:10,name:'Bassa'},mid:{w:540,bub:18,name:'Media'},high:{w:900,bub:24,name:'Alta'},max:{w:0,bub:30,name:'Massima'}};
@@ -296,6 +322,7 @@ function openSettings(){
       <div class="hint">Più alta = sfondo più definito e più bolle, ma più lavoro per il telefono.</div></div>
     <div class="set-row"><label>Grandezza cassa <span id="vSpk">${Math.round(S.spk*100)}%</span></label>
       <input type="range" id="sSpk" min="0.5" max="1.6" step="0.05" value="${S.spk}"></div>
+    <button class="opt" id="sDiag" style="padding:10px 8px;font-size:15px">🩺  Diagnostica (se qualcosa non va)</button>
     <div class="actions"><button class="pill" id="sReset">Ripristina</button><button class="pill accent" id="sOk">Fatto</button></div>`);
   $('sBlur').oninput=e=>{S.blur=+e.target.value;$('vBlur').textContent=S.blur===0?'nitida':S.blur+' px';saveSettingsMM();
     clearTimeout(setT);setT=setTimeout(()=>{const s=songs.find(x=>x.id===queue[qi]);if(s)updateCoverBg(s);},120);};
@@ -307,6 +334,7 @@ function openSettings(){
   $('sReset').onclick=()=>{S.blur=1.5;S.spk=1;S.res='mid';saveSettingsMM();if(window.mmRelayout)window.mmRelayout();
     const s=songs.find(x=>x.id===queue[qi]);if(s)updateCoverBg(s);openSettings();};
   $('sOk').onclick=closeSheet;
+  $('sDiag').onclick=openDiag;
 }
 $('setBtn').onclick=openSettings;
 
@@ -537,7 +565,9 @@ function ensureAnalyser(){
     if(!actx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
       actx=new AC();const src=actx.createMediaElementSource(audio);analyser=actx.createAnalyser();
       analyser.fftSize=1024;analyser.smoothingTimeConstant=.3;fbuf=new Uint8Array(analyser.frequencyBinCount);
-      src.connect(analyser);analyser.connect(actx.destination);}
+      src.connect(analyser);analyser.connect(actx.destination);
+      mmLog('contesto audio creato');
+      actx.onstatechange=()=>{mmLog('contesto audio -> '+actx.state);if(actx.state!=='running'&&!audio.paused)actx.resume().catch(()=>{});};}
     if(actx.state==='suspended')actx.resume();
   }catch(e){}
 }
@@ -556,25 +586,30 @@ function markPlaying(){
 }
 /* ---------- Play e pausa "sicuri" ---------- */
 let pauseIntent=0,playStartAt=0,playRetry=0;
-function doPause(){pauseIntent=Date.now();audio.pause();}
-async function doPlay(){
-  if(qi<0||!audio.src)return;
+function doPause(src){mmLog('PAUSA chiesta'+(src?' da '+src:''));pauseIntent=Date.now();audio.pause();}
+async function doPlay(src){
+  mmLog('PLAY chiesto'+(src?' da '+src:'')+' qi='+qi+' src='+(audio.src?'si':'NO'));
+  if(qi<0||!audio.src){mmLog('  -> niente da suonare');return;}
   ensureAnalyser();
   try{if(actx&&actx.state!=='running')await actx.resume();}catch(e){}
   playStartAt=Date.now();const t0=audio.currentTime;
-  try{await audio.play();}catch(e){return reloadAndPlay();}
+  try{await audio.play();mmLog('  -> play() ok');}catch(e){mmLog('  -> play() ERRORE '+e.name+': '+e.message);return reloadAndPlay();}
   // se dopo 2,5 secondi il tempo è fermo, il file si è "addormentato": lo ricarico
-  setTimeout(()=>{if(!audio.paused&&Math.abs(audio.currentTime-t0)<.05&&audio.readyState<3)reloadAndPlay();},2500);
+  setTimeout(()=>{mmLog('  controllo dopo 2,5s');if(!audio.paused&&Math.abs(audio.currentTime-t0)<.05&&audio.readyState<3)reloadAndPlay();},2500);
 }
 function reloadAndPlay(){
   if(playRetry>=2){playRetry=0;toast('Non riesco a far partire questo brano');return;}
-  playRetry++;const t=audio.currentTime||0;loadAndPlay(t,true);
+  playRetry++;const t=audio.currentTime||0;mmLog('RICARICO il brano (tentativo '+playRetry+')');loadAndPlay(t,true);
 }
 audio.addEventListener('playing',()=>{playRetry=0;});
+['play','playing','pause','waiting','stalled','suspend','ended','emptied','abort'].forEach(ev=>audio.addEventListener(ev,()=>mmLog('evento '+ev)));
+audio.addEventListener('error',()=>mmLog('evento ERRORE audio codice='+(audio.error?audio.error.code+' '+(audio.error.message||''):'?')));
+document.addEventListener('visibilitychange',()=>mmLog('app '+(document.hidden?'nascosta':'visibile')));
+mmLog('APP AVVIATA');
 audio.addEventListener('pause',()=>{
   // pausa arrivata da sola subito dopo il play (non dall'utente): il telefono ha "rubato" l'audio all'app
   const now=Date.now();
-  if(now-pauseIntent>600&&now-playStartAt<3000&&!audio.ended){
+  if(now-pauseIntent>600&&now-playStartAt<3000&&!audio.ended){mmLog('PAUSA NON CHIESTA subito dopo il play -> riparto');
     try{if(window.AndroidApp&&AndroidApp.focusOff)AndroidApp.focusOff();}catch(e){}
     setTimeout(()=>{if(audio.paused)audio.play().catch(()=>{});},150);
   }
@@ -582,6 +617,7 @@ audio.addEventListener('pause',()=>{
 audio.addEventListener('error',()=>{if(!audio.paused||Date.now()-playStartAt<3000)reloadAndPlay();});
 
 function loadAndPlay(startAt=0,autoplay=true){
+  mmLog('CARICO brano qi='+qi+' da '+Math.round(startAt)+'s autoplay='+autoplay);
   if(autoplay)ensureAnalyser();
   const s=songs.find(x=>x.id===queue[qi]); if(!s) return;
   pauseIntent=Date.now();   // cambiare brano non è una pausa "strana"
@@ -620,7 +656,7 @@ $('djBtn').onclick=djEnter;
 $('djExit').onclick=e=>{e.stopPropagation();djExit();};
 $('djPlay').onclick=e=>{e.stopPropagation();djWake();
   if(qi<0){const ids=[...songs].sort((a,b)=>a.title.localeCompare(b.title)).map(x=>x.id);if(ids.length)playFrom(ids,shuffle?ids[Math.floor(Math.random()*ids.length)]:ids[0]);return;}
-  if(audio.paused)doPlay();else doPause();};
+  if(audio.paused)doPlay('modalità DJ');else doPause('modalità DJ');};
 $('djNext').onclick=e=>{e.stopPropagation();djWake();next(false);};
 $('djPrev').onclick=e=>{e.stopPropagation();djWake();prev();};
 document.addEventListener('pointerdown',()=>{if(window.djMode)djWake();},{passive:true});
@@ -651,7 +687,7 @@ function next(auto){
 function prev(){ if(audio.currentTime>3){audio.currentTime=0;return;} qi=qi>0?qi-1:queue.length-1; loadAndPlay(); }
 
 $('playBtn').innerHTML=PLAY;
-$('playBtn').onclick=()=>{ if(audio.paused) doPlay(); else doPause(); };
+$('playBtn').onclick=()=>{ if(audio.paused) doPlay('tasto app'); else doPause('tasto app'); };
 $('nextBtn').onclick=()=>next(false);
 $('prevBtn').onclick=prev;
 $('shuffleBtn').onclick=()=>{shuffle=!shuffle;$('shuffleBtn').classList.toggle('on',shuffle);
@@ -698,8 +734,9 @@ async function androidCover(s){
   try{AND.mediaCover(d);}catch(e){}
 }
 window.mmRemote=c=>{
-  if(c==='play')doPlay();
-  else if(c==='pause')doPause();
+  mmLog('COMANDO dalla notifica: '+c);
+  if(c==='play')doPlay('notifica');
+  else if(c==='pause')doPause('notifica');
   else if(c==='next')next(false);
   else if(c==='prev')prev();
   else if(c.startsWith('seek:')){const ms=+c.slice(5);if(isFinite(ms))audio.currentTime=ms/1000;androidSync();}

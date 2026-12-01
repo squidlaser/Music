@@ -40,15 +40,18 @@ public class MainActivity extends Activity {
     /** Comandi dalla tendina/schermata di blocco verso la pagina (play, pause, next, prev, seek:ms). */
     static void remote(final String cmd) {
         final MainActivity a = instance;
-        if (a == null || a.web == null) return;
+        if (a == null || a.web == null) { MusicService.nlog("comando " + cmd + " PERSO: app non attiva"); return; }
+        MusicService.nlog("comando " + cmd + " -> pagina");
         final String safe = cmd.replaceAll("[^a-z0-9:]", "");
         a.runOnUiThread(() -> a.web.evaluateJavascript("window.mmRemote&&mmRemote('" + safe + "')", null));
+        // se la pagina non risponde ce ne accorgiamo nel registro
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         instance = this;
+        MusicService.nlog("app aperta" + (savedInstanceState != null ? " (ricreata dal sistema)" : ""));
 
         // i file dell'app vengono letti da dentro l'APK, con un indirizzo "finto" sicuro
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
@@ -140,12 +143,19 @@ public class MainActivity extends Activity {
 
     // tasto Indietro: l'app va in secondo piano invece di chiudersi, così la musica continua
     @Override
+    protected void onStop() { MusicService.nlog("app in secondo piano / schermo spento"); super.onStop(); }
+
+    @Override
+    protected void onStart() { super.onStart(); MusicService.nlog("app in primo piano"); }
+
+    @Override
     public void onBackPressed() {
         moveTaskToBack(true);
     }
 
     @Override
     protected void onDestroy() {
+        MusicService.nlog("app chiusa (onDestroy)");
         if (instance == this) {
             instance = null;
             MusicService.stopAll(this);
@@ -181,6 +191,14 @@ public class MainActivity extends Activity {
         }
 
         // il telefono gestisce già da solo l'audio della pagina: smettiamo di chiederlo anche noi
+        @JavascriptInterface
+        public String version() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
+        }
+
+        @JavascriptInterface
+        public String nativeLog() { return MusicService.nlogText(); }
+
         @JavascriptInterface
         public void focusOff() {
             MusicService.setFocusEnabled(MainActivity.this, false);
