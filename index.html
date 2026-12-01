@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#06192e">
-<title>La mia musica – scarica l'app</title>
+<title>SquidSound – scarica l'app</title>
 <link rel="icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -24,37 +24,28 @@
   ol{margin:0;padding-left:22px;line-height:1.5;color:#dbe8f3}
   li{margin-bottom:10px}
   .warn{display:none;background:rgba(255,122,69,.18);border:1px solid rgba(255,122,69,.5);border-radius:14px;padding:12px 14px;margin:0 0 20px;color:#ffd9c8;line-height:1.4}
-  .feat{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px}
-  .feat div{background:rgba(4,18,36,.45);border-radius:14px;padding:12px;font-size:14px;color:#dbe8f3;text-align:left}
-  .feat b{display:block;font-size:20px;margin-bottom:2px}
 </style>
 </head>
 <body>
 <main>
-  <img class="icon" src="icon-512.png" alt="Icona di La mia musica">
-  <h1>La mia musica</h1>
+  <img class="icon" src="icon-512.png" alt="Icona di SquidSound">
+  <h1>SquidSound</h1>
   <p class="lead">Il lettore musicale con il calamaro DJ.<br>Ascolta la tua musica, crea playlist e guarda il calamaro ballare.</p>
 
   <div class="warn" id="warn">Questa app è per <b>Android</b>. Apri questa pagina dal tuo telefono Android per scaricarla.</div>
 
-  <a class="btn" id="dl" href="https://github.com/squidlaser/Music/releases/latest/download/LaMiaMusica.apk">⬇ Scarica l'app per Android</a>
+  <a class="btn" id="dl" href="https://github.com/squidlaser/Music/releases/latest/download/SquidSound.apk">⬇ Scarica l'app per Android</a>
   <div class="ver" id="ver">File APK · circa 1 MB</div>
 
-  <div class="feat">
-    <div><b>🎧</b>Modalità Calamaro DJ</div>
-    <div><b>🔊</b>Cassa che va a tempo</div>
-    <div><b>🖼</b>Copertine come sfondo</div>
-    <div><b>🔒</b>Comandi nella schermata di blocco</div>
-  </div>
 
   <div class="box">
     <h2>Come installarla</h2>
     <ol>
       <li>Tocca <b>Scarica l'app</b> e aspetta che finisca il download.</li>
-      <li>Apri il file <b>LaMiaMusica.apk</b> (dalle notifiche o dalla cartella Download).</li>
+      <li>Apri il file <b>SquidSound.apk</b> (dalle notifiche o dalla cartella Download).</li>
       <li>Se Android lo chiede, consenti l'installazione da questa fonte, poi torna indietro.</li>
       <li>Se compare l'avviso di Play Protect, tocca <b>Installa comunque</b>.</li>
-      <li>Apri <b>La mia musica</b> dalle tue app e aggiungi i brani con <b>+ Aggiungi</b>.</li>
+      <li>Apri <b>SquidSound</b> dalle tue app e aggiungi i brani con <b>+ Aggiungi</b>.</li>
     </ol>
   </div>
   <p class="ver" style="margin-top:18px">Per aggiornare: scarica di nuovo da qui e installa sopra. Brani e playlist restano.</p>
@@ -66,7 +57,7 @@
   if('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});
   // versione più recente (se GitHub risponde)
   fetch('https://api.github.com/repos/squidlaser/Music/releases/latest').then(r=>r.ok?r.json():null).then(j=>{
-    if(!j)return;const a=(j.assets||[]).find(x=>x.name==='LaMiaMusica.apk');
+    if(!j)return;const a=(j.assets||[]).find(x=>x.name==='SquidSound.apk');
     document.getElementById('ver').textContent='Versione '+j.tag_name.replace(/^v/,'')+(a?' · '+(a.size/1048576).toFixed(1)+' MB':'');
   }).catch(()=>{});
 </script>

@@ -40,9 +40,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk LaMiaMusica.apk
+          cp android/app/build/outputs/apk/release/app-release.apk SquidSound.apk
           TAG="v1.${{ github.run_number }}"
-          gh release create "$TAG" LaMiaMusica.apk \
-            --title "La mia musica $TAG" \
-            --notes "Scarica **LaMiaMusica.apk** e aprilo sul telefono per installare o aggiornare l'app." \
+          gh release create "$TAG" SquidSound.apk \
+            --title "SquidSound $TAG" \
+            --notes "Scarica **SquidSound.apk** e aprilo sul telefono per installare o aggiornare l'app." \
             --latest

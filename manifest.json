@@ -1,6 +1,6 @@
 {
-  "name": "La mia musica",
-  "short_name": "Musica",
+  "name": "SquidSound",
+  "short_name": "SquidSound",
   "description": "Il lettore musicale con i calamari.",
   "start_url": "./",
   "scope": "./",

@@ -44,7 +44,7 @@ public class MusicService extends Service {
     private boolean resumeAfterFocus = false;
     private long focusRequestedAt = 0;
 
-    private String title = "La mia musica", artist = "";
+    private String title = "SquidSound", artist = "";
     private boolean playing = false;
     private long pos = 0, dur = 0;
     private Bitmap cover;
@@ -88,7 +88,7 @@ public class MusicService extends Service {
             nm.createNotificationChannel(ch);
         }
 
-        session = new MediaSession(this, "LaMiaMusica");
+        session = new MediaSession(this, "SquidSound");
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() { send("play"); }
             @Override public void onPause() { send("pause"); }
@@ -142,7 +142,7 @@ public class MusicService extends Service {
         if (session == null) return;
         MediaMetadata.Builder m = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist == null || artist.isEmpty() ? "La mia musica" : artist)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist == null || artist.isEmpty() ? "SquidSound" : artist)
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, dur);
         if (cover != null) m.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover);
         session.setMetadata(m.build());
@@ -169,7 +169,7 @@ public class MusicService extends Service {
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         b.setSmallIcon(R.drawable.ic_note)
                 .setContentTitle(title)
-                .setContentText(artist == null || artist.isEmpty() ? "La mia musica" : artist)
+                .setContentText(artist == null || artist.isEmpty() ? "SquidSound" : artist)
                 .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))
                 .setDeleteIntent(cmd("dismiss", 9))
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
