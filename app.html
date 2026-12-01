@@ -554,16 +554,44 @@ function markPlaying(){
   document.querySelectorAll('#list .row.playing').forEach(r=>{if(r.dataset.id!==id)r.classList.remove('playing');});
   if(id){const r=document.querySelector(`#list .row[data-id="${id}"]`);if(r)r.classList.add('playing');}
 }
+/* ---------- Play e pausa "sicuri" ---------- */
+let pauseIntent=0,playStartAt=0,playRetry=0;
+function doPause(){pauseIntent=Date.now();audio.pause();}
+async function doPlay(){
+  if(qi<0||!audio.src)return;
+  ensureAnalyser();
+  try{if(actx&&actx.state!=='running')await actx.resume();}catch(e){}
+  playStartAt=Date.now();const t0=audio.currentTime;
+  try{await audio.play();}catch(e){return reloadAndPlay();}
+  // se dopo 2,5 secondi il tempo è fermo, il file si è "addormentato": lo ricarico
+  setTimeout(()=>{if(!audio.paused&&Math.abs(audio.currentTime-t0)<.05&&audio.readyState<3)reloadAndPlay();},2500);
+}
+function reloadAndPlay(){
+  if(playRetry>=2){playRetry=0;toast('Non riesco a far partire questo brano');return;}
+  playRetry++;const t=audio.currentTime||0;loadAndPlay(t,true);
+}
+audio.addEventListener('playing',()=>{playRetry=0;});
+audio.addEventListener('pause',()=>{
+  // pausa arrivata da sola subito dopo il play (non dall'utente): il telefono ha "rubato" l'audio all'app
+  const now=Date.now();
+  if(now-pauseIntent>600&&now-playStartAt<3000&&!audio.ended){
+    try{if(window.AndroidApp&&AndroidApp.focusOff)AndroidApp.focusOff();}catch(e){}
+    setTimeout(()=>{if(audio.paused)audio.play().catch(()=>{});},150);
+  }
+});
+audio.addEventListener('error',()=>{if(!audio.paused||Date.now()-playStartAt<3000)reloadAndPlay();});
+
 function loadAndPlay(startAt=0,autoplay=true){
   if(autoplay)ensureAnalyser();
   const s=songs.find(x=>x.id===queue[qi]); if(!s) return;
+  pauseIntent=Date.now();   // cambiare brano non è una pausa "strana"
   if(currentUrl) URL.revokeObjectURL(currentUrl);
   currentUrl=URL.createObjectURL(s.blob); audio.src=currentUrl;
   if(startAt>0){const go=()=>{try{audio.currentTime=Math.min(startAt,(audio.duration||startAt+1)-1);}catch(e){}audio.removeEventListener('loadedmetadata',go);};audio.addEventListener('loadedmetadata',go);}
-  if(autoplay)audio.play().catch(()=>{});
+  if(autoplay){playStartAt=Date.now();try{if(actx&&actx.state!=='running')actx.resume();}catch(e){}audio.play().catch(()=>{});}
   updatePlayerInfo(); markPlaying(); saveResume(true); androidCover(s);
 }
-function stopAll(){audio.pause();audio.removeAttribute('src');queue=[];qi=-1;$('player').classList.add('hidden');saveResume(true);androidSync();}
+function stopAll(){doPause();audio.removeAttribute('src');queue=[];qi=-1;$('player').classList.add('hidden');saveResume(true);androidSync();}
 /* ---------- Modalità Calamaro DJ ---------- */
 let wakeLock=null,djIdleT=null;
 function djUpdate(){
@@ -592,7 +620,7 @@ $('djBtn').onclick=djEnter;
 $('djExit').onclick=e=>{e.stopPropagation();djExit();};
 $('djPlay').onclick=e=>{e.stopPropagation();djWake();
   if(qi<0){const ids=[...songs].sort((a,b)=>a.title.localeCompare(b.title)).map(x=>x.id);if(ids.length)playFrom(ids,shuffle?ids[Math.floor(Math.random()*ids.length)]:ids[0]);return;}
-  ensureAnalyser();if(audio.paused)audio.play().catch(()=>{});else audio.pause();};
+  if(audio.paused)doPlay();else doPause();};
 $('djNext').onclick=e=>{e.stopPropagation();djWake();next(false);};
 $('djPrev').onclick=e=>{e.stopPropagation();djWake();prev();};
 document.addEventListener('pointerdown',()=>{if(window.djMode)djWake();},{passive:true});
@@ -614,16 +642,16 @@ function updatePlayerInfo(){
 }
 function next(auto){
   if(!queue.length) return;
-  if(auto&&repeat==='one'){audio.currentTime=0;audio.play();return;}
+  if(auto&&repeat==='one'){audio.currentTime=0;doPlay();return;}
   if(qi<queue.length-1) qi++;
   else if(repeat==='all'||!auto) qi=0;
-  else {audio.pause();return;}
+  else {doPause();return;}
   loadAndPlay();
 }
 function prev(){ if(audio.currentTime>3){audio.currentTime=0;return;} qi=qi>0?qi-1:queue.length-1; loadAndPlay(); }
 
 $('playBtn').innerHTML=PLAY;
-$('playBtn').onclick=()=>{ ensureAnalyser(); if(audio.paused) audio.play().catch(()=>{}); else audio.pause(); };
+$('playBtn').onclick=()=>{ if(audio.paused) doPlay(); else doPause(); };
 $('nextBtn').onclick=()=>next(false);
 $('prevBtn').onclick=prev;
 $('shuffleBtn').onclick=()=>{shuffle=!shuffle;$('shuffleBtn').classList.toggle('on',shuffle);
@@ -644,8 +672,8 @@ $('seek').onchange=()=>{if(audio.duration)audio.currentTime=$('seek').value/1000
 if('mediaSession' in navigator){
   const ms=navigator.mediaSession;
   try{
-    ms.setActionHandler('play',()=>{ensureAnalyser();audio.play();});
-    ms.setActionHandler('pause',()=>audio.pause());
+    ms.setActionHandler('play',()=>doPlay());
+    ms.setActionHandler('pause',()=>doPause());
     ms.setActionHandler('nexttrack',()=>next(false));
     ms.setActionHandler('previoustrack',prev);
     ms.setActionHandler('seekto',d=>{audio.currentTime=d.seekTime;});
@@ -670,8 +698,8 @@ async function androidCover(s){
   try{AND.mediaCover(d);}catch(e){}
 }
 window.mmRemote=c=>{
-  if(c==='play'){if(qi<0)return;ensureAnalyser();audio.play().catch(()=>{});}
-  else if(c==='pause')audio.pause();
+  if(c==='play')doPlay();
+  else if(c==='pause')doPause();
   else if(c==='next')next(false);
   else if(c==='prev')prev();
   else if(c.startsWith('seek:')){const ms=+c.slice(5);if(isFinite(ms))audio.currentTime=ms/1000;androidSync();}

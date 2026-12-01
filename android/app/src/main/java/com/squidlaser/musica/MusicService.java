@@ -19,6 +19,8 @@ import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.IBinder;
 import android.os.SystemClock;
 import android.util.Base64;
@@ -43,6 +45,22 @@ public class MusicService extends Service {
     private boolean noisyRegistered = false;
     private boolean resumeAfterFocus = false;
     private long focusRequestedAt = 0;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    // in pausa il servizio resta attivo 15 minuti (così il tasto play della notifica funziona sempre), poi si chiude
+    private final Runnable idleStop = this::stopSelf;
+    private static final long IDLE_MS = 15 * 60 * 1000;
+
+    static void setFocusEnabled(Context c, boolean on) {
+        c.getSharedPreferences("musica", MODE_PRIVATE).edit().putBoolean("focus", on).apply();
+        if (!on && self != null && self.am != null) {
+            if (Build.VERSION.SDK_INT >= 26 && self.focusReq != null) self.am.abandonAudioFocusRequest(self.focusReq);
+            else if (Build.VERSION.SDK_INT < 26) self.am.abandonAudioFocus(self.focus);
+        }
+    }
+
+    private boolean focusEnabled() {
+        return getSharedPreferences("musica", MODE_PRIVATE).getBoolean("focus", true);
+    }
 
     private String title = "SquidSound", artist = "";
     private boolean playing = false;
@@ -155,12 +173,8 @@ public class MusicService extends Service {
 
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.notify(NOTIF_ID, build());
-        // in pausa la notifica si può togliere scorrendola
-        if (!playing) {
-            if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_DETACH); else stopForeground(false);
-        } else {
-            startInForeground();
-        }
+        handler.removeCallbacks(idleStop);
+        if (!playing) handler.postDelayed(idleStop, IDLE_MS);
     }
 
     private Notification build() {
@@ -232,6 +246,7 @@ public class MusicService extends Service {
             noisyRegistered = true;
         }
         focusRequestedAt = SystemClock.elapsedRealtime();
+        if (!focusEnabled()) return;
         if (Build.VERSION.SDK_INT >= 26) {
             if (focusReq == null) {
                 focusReq = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -267,6 +282,7 @@ public class MusicService extends Service {
 
     @Override
     public void onDestroy() {
+        handler.removeCallbacks(idleStop);
         if (playing) { playing = false; onStopPlaying(); }
         if (noisyRegistered) { try { unregisterReceiver(noisy); } catch (Exception ignored) { } }
         if (session != null) { session.setActive(false); session.release(); session = null; }

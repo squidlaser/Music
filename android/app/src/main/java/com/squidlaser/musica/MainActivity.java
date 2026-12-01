@@ -180,6 +180,12 @@ public class MainActivity extends Activity {
                     playing, (long) posMs, (long) durMs);
         }
 
+        // il telefono gestisce già da solo l'audio della pagina: smettiamo di chiederlo anche noi
+        @JavascriptInterface
+        public void focusOff() {
+            MusicService.setFocusEnabled(MainActivity.this, false);
+        }
+
         // copertina piccola (data:image/...) per la notifica
         @JavascriptInterface
         public void mediaCover(String dataUrl) {
