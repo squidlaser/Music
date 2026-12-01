@@ -1,11 +1,14 @@
 package com.squidlaser.musica;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.content.pm.PackageManager;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -31,10 +34,21 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
+    private static MainActivity instance;
+    private boolean askedNotif = false;
+
+    /** Comandi dalla tendina/schermata di blocco verso la pagina (play, pause, next, prev, seek:ms). */
+    static void remote(final String cmd) {
+        final MainActivity a = instance;
+        if (a == null || a.web == null) return;
+        final String safe = cmd.replaceAll("[^a-z0-9:]", "");
+        a.runOnUiThread(() -> a.web.evaluateJavascript("window.mmRemote&&mmRemote('" + safe + "')", null));
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        instance = this;
 
         // i file dell'app vengono letti da dentro l'APK, con un indirizzo "finto" sicuro
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
@@ -131,14 +145,47 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+        if (instance == this) {
+            instance = null;
+            MusicService.stopAll(this);
+        }
+        super.onDestroy();
+    }
+
+    @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         web.saveState(out);
     }
 
+    private void askNotificationPermission() {
+        if (askedNotif || Build.VERSION.SDK_INT < 33) return;
+        askedNotif = true;
+        runOnUiThread(() -> {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 5);
+            }
+        });
+    }
+
     /** Piccole funzioni Android usate dalla pagina. */
     private class Bridge {
         // modalità Calamaro DJ: tiene lo schermo acceso
+        // stato della musica: aggiorna la notifica e la schermata di blocco
+        @JavascriptInterface
+        public void mediaUpdate(String title, String artist, boolean playing, double posMs, double durMs) {
+            if (playing) askNotificationPermission();
+            MusicService.update(MainActivity.this, title == null ? "" : title, artist == null ? "" : artist,
+                    playing, (long) posMs, (long) durMs);
+        }
+
+        // copertina piccola (data:image/...) per la notifica
+        @JavascriptInterface
+        public void mediaCover(String dataUrl) {
+            MusicService.setCover(dataUrl);
+        }
+
         @JavascriptInterface
         public void keepScreenOn(final boolean on) {
             runOnUiThread(() -> {
