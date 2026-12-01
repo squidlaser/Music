@@ -5,7 +5,7 @@ name: Costruisci APK
 on:
   push:
     branches: [main]
-    paths: ['index.html', 'manifest.json', '*.png', 'android/**', '.github/workflows/apk.yml']
+    paths: ['app.html', 'manifest.json', '*.png', 'android/**', '.github/workflows/apk.yml']
   workflow_dispatch:
 
 permissions:
@@ -29,7 +29,8 @@ jobs:
       - name: Metti i file dell'app dentro l'APK
         run: |
           mkdir -p android/app/src/main/assets/www
-          cp index.html manifest.json *.png android/app/src/main/assets/www/
+          cp app.html android/app/src/main/assets/www/index.html
+          cp manifest.json *.png android/app/src/main/assets/www/
 
       - name: Costruisci
         working-directory: android
