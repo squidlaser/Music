@@ -21,7 +21,14 @@ import android.webkit.WebViewClient;
 
 import androidx.webkit.WebViewAssetLoader;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.Locale;
 
 /**
  * L'app è la stessa pagina del sito, ma i file stanno dentro l'APK:
@@ -31,6 +38,11 @@ public class MainActivity extends Activity {
 
     private static final String START = "https://appassets.androidplatform.net/assets/www/index.html";
     private static final int PICK_FILES = 1;
+    private static final int PICK_FOLDER = 2;
+    private static final int SAVE_BACKUP = 3;
+    private static final int OPEN_BACKUP = 4;
+    private volatile String scanJson = "[]";
+    private String backupOut = null, backupIn = null;
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
@@ -75,7 +87,11 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return loader.shouldInterceptRequest(request.getUrl());
+                Uri u = request.getUrl();
+                if ("appassets.androidplatform.net".equals(u.getHost()) && "/music/".equals(u.getPath())) {
+                    return Library.serve(MainActivity.this, u, request.getRequestHeaders());
+                }
+                return loader.shouldInterceptRequest(u);
             }
 
             @Override
@@ -125,6 +141,40 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_FOLDER) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                Library.addFolder(this, data.getData());
+                MusicService.nlog("cartella aggiunta");
+                js("window.mmFolderAdded&&mmFolderAdded()");
+            }
+            return;
+        }
+        if (requestCode == SAVE_BACKUP) {
+            boolean ok = false;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null && backupOut != null) {
+                try (OutputStream os = getContentResolver().openOutputStream(data.getData(), "wt")) {
+                    os.write(backupOut.getBytes(StandardCharsets.UTF_8));
+                    ok = true;
+                } catch (Exception e) { MusicService.nlog("backup non salvato: " + e.getMessage()); }
+            }
+            backupOut = null;
+            js("window.mmBackupSaved&&mmBackupSaved(" + ok + "," + (resultCode == RESULT_OK) + ")");
+            return;
+        }
+        if (requestCode == OPEN_BACKUP) {
+            backupIn = null;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                try (InputStream is = getContentResolver().openInputStream(data.getData())) {
+                    ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
+                    backupIn = bo.toString("UTF-8");
+                } catch (Exception e) { MusicService.nlog("backup non letto: " + e.getMessage()); }
+            }
+            if (resultCode == RESULT_OK) js("window.mmBackupOpened&&mmBackupOpened()");
+            return;
+        }
         if (requestCode != PICK_FILES || fileCallback == null) return;
         Uri[] result = null;
         if (resultCode == RESULT_OK && data != null) {
@@ -179,6 +229,10 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void js(final String code) {
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); });
+    }
+
     /** Piccole funzioni Android usate dalla pagina. */
     private class Bridge {
         // modalità Calamaro DJ: tiene lo schermo acceso
@@ -191,6 +245,63 @@ public class MainActivity extends Activity {
         }
 
         // il telefono gestisce già da solo l'audio della pagina: smettiamo di chiederlo anche noi
+        // ---------- cartelle di musica ----------
+        @JavascriptInterface
+        public String folders() { return Library.folders(MainActivity.this).toString(); }
+
+        @JavascriptInterface
+        public void pickFolder() {
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                try { startActivityForResult(i, PICK_FOLDER); } catch (Exception e) { MusicService.nlog("scelta cartella non disponibile"); }
+            });
+        }
+
+        @JavascriptInterface
+        public void removeFolder(String uri) { Library.removeFolder(MainActivity.this, uri); }
+
+        // scansione in sottofondo: alla fine la pagina riceve mmScanDone() e legge scanResult()
+        @JavascriptInterface
+        public void scanFolders() {
+            new Thread(() -> {
+                long t = System.currentTimeMillis();
+                scanJson = Library.scan(MainActivity.this);
+                MusicService.nlog("scansione cartelle in " + (System.currentTimeMillis() - t) + " ms");
+                js("window.mmScanDone&&mmScanDone()");
+            }).start();
+        }
+
+        @JavascriptInterface
+        public String scanResult() { return scanJson; }
+
+        // ---------- backup ----------
+        @JavascriptInterface
+        public void saveBackup(String json) {
+            backupOut = json;
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("application/json");
+                i.putExtra(Intent.EXTRA_TITLE, "SquidSound-backup-" + new SimpleDateFormat("yyyy-MM-dd", Locale.ITALY).format(new Date()) + ".json");
+                try { startActivityForResult(i, SAVE_BACKUP); } catch (Exception e) { js("window.mmBackupSaved&&mmBackupSaved(false,true)"); }
+            });
+        }
+
+        @JavascriptInterface
+        public void openBackup() {
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain", "application/octet-stream"});
+                try { startActivityForResult(i, OPEN_BACKUP); } catch (Exception ignored) { }
+            });
+        }
+
+        @JavascriptInterface
+        public String backupText() { String b = backupIn; backupIn = null; return b == null ? "" : b; }
+
         @JavascriptInterface
         public String version() {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
