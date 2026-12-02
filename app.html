@@ -17,7 +17,9 @@
     --bg:#06192e; --panel:rgba(8,28,52,.78); --panel2:rgba(20,48,82,.9); --line:rgba(140,200,255,.18);
     --text:#f3eff8; --muted:#9c94aa; --accent:#ff7a45; --accent2:#ffb347;
   }
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  input,textarea{-webkit-user-select:text;user-select:text}
+  img{-webkit-user-drag:none}
   html{background:#0b4f80}
   body{background:transparent}
 
@@ -212,6 +214,9 @@
 <audio id="audio" preload="metadata"></audio>
 
 <script>
+// Niente menu "copia/seleziona" tenendo premuto, tranne nei campi di testo
+document.addEventListener('contextmenu',e=>{if(!e.target.closest('input,textarea'))e.preventDefault();});
+document.addEventListener('selectstart',e=>{if(!e.target.closest||!e.target.closest('input,textarea'))e.preventDefault();});
 const PLAY='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>';
 const PAUSE='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
 const DOTS='<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
