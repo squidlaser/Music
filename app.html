@@ -1111,7 +1111,7 @@ function layout(){W=innerWidth;H=innerHeight;
   DPR=Math.min(dp,{low:1,mid:1.5,high:2,max:3}[r]||1.5);
   cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);
   if(!running)draw(0);}
-addEventListener('resize',layout);window.mmRelayout=layout;
+addEventListener('resize',()=>{layout();skyKey='';paintSky();});window.mmRelayout=layout;
 
 /* inclinazione del telefono (funziona nell'app installata) */
 addEventListener('deviceorientation',e=>{if(e.gamma==null||e.beta==null)return;if(tBase===null)tBase=e.beta;
@@ -1144,7 +1144,8 @@ function paintSky(){
   // la copertina si vede nitida, con il colore del cielo sopra in trasparenza
   const al=.35+.3*n;
   const skyEl=document.getElementById('sky');
-  skyEl.style.background=coverBg?`linear-gradient(180deg,${rgba(ca[0],al)} 0%,${rgba(ca[1],al+.05)} 55%,${rgba(ca[2],al+.15)} 100%),url(${coverBg}) 50% 45%/min(88vw,62vh) no-repeat,${sky}`:sky;
+  const cs=Math.round(Math.min(innerWidth*.88,innerHeight*.62));   // cerchio della copertina, centrato sulla cassa (vedi spkPos)
+  skyEl.style.background=coverBg?`linear-gradient(180deg,${rgba(ca[0],al)} 0%,${rgba(ca[1],al+.05)} 55%,${rgba(ca[2],al+.15)} 100%),url(${coverBg}) 50% ${Math.round(innerHeight*.58-cs/2)}px/${cs}px no-repeat,${sky}`:sky;
   skyEl.style.backgroundColor=c[2];document.documentElement.style.background=c[2];
   try{document.querySelector('meta[name=theme-color]').setAttribute('content',c[0]);}catch(e){}
 }
