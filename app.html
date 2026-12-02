@@ -818,7 +818,7 @@ function stopAll(){doPause();audio.removeAttribute('src');queue=[];qi=-1;$('play
 let wakeLock=null,djIdleT=null;
 function djUpdate(){
   const s=songs.find(x=>x.id===queue[qi]);
-  $('djTitle').textContent=s?s.title:'Premi ▶ per far ballare il calamaro';
+  $('djTitle').textContent=s?s.title:'';
   $('djSub').textContent=s?(s.artist||'Artista sconosciuto'):'';
   $('djPlay').innerHTML=audio.paused?PLAY:PAUSE;
 }
