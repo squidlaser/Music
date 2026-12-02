@@ -411,15 +411,16 @@ async function shrinkImage(blob,max=1080){
 }
 async function blurredBg(s){
   // copertina con una sfocatura leggera, per lo sfondo (si calcola una volta sola per brano)
-  const bl=window.mmSettings.blur,rs=RES[window.mmSettings.res]||RES.mid;if(bl===0&&!rs.w)return coverURL(s);
+  const bl=window.mmSettings.blur,rs=RES[window.mmSettings.res]||RES.mid;
   const key=s.id+'|'+bl+'|'+window.mmSettings.res;if(bgCache.has(key))return bgCache.get(key);
   const im=await loadImg(coverURL(s)),c=document.createElement('canvas'),cw=rs.w||Math.max(360,im.width);
-  c.width=cw;c.height=Math.round(cw*Math.max(1.2,innerHeight/Math.max(1,innerWidth)));
-  const x=c.getContext('2d');x.fillStyle='#0b2a46';x.fillRect(0,0,c.width,c.height);
+  c.width=c.height=cw;   // copertina dentro un cerchio, il resto trasparente
+  const x=c.getContext('2d');x.beginPath();x.arc(cw/2,cw/2,cw/2,0,Math.PI*2);x.clip();
+  x.fillStyle='#0b2a46';x.fillRect(0,0,cw,cw);
   try{if(bl>0)x.filter=`blur(${bl*cw/540}px)`;}catch(e){}   // la sfocatura resta uguale a ogni risoluzione
-  const k=Math.max(c.width/im.width,c.height/im.height)*1.04,w=im.width*k,h=im.height*k;   // un filo più grande, così i bordi sfocati non si vedono
-  x.drawImage(im,(c.width-w)/2,(c.height-h)/2,w,h);
-  const d=await new Promise(r=>c.toBlob(bl=>r(bl?URL.createObjectURL(bl):c.toDataURL('image/jpeg',.85)),'image/jpeg',.85));
+  const k=Math.max(cw/im.width,cw/im.height)*1.04,w=im.width*k,h=im.height*k;   // un filo più grande, così i bordi sfocati non si vedono
+  x.drawImage(im,(cw-w)/2,(cw-h)/2,w,h);
+  const d=await new Promise(r=>c.toBlob(bl=>r(bl?URL.createObjectURL(bl):c.toDataURL('image/png')),'image/png'));
   for(const [k2,v] of bgCache)if(k2.startsWith(s.id+'|')){if(v.startsWith('blob:'))URL.revokeObjectURL(v);bgCache.delete(k2);}   // tiene solo l'ultima
   bgCache.set(key,d);return d;
 }
@@ -1143,7 +1144,7 @@ function paintSky(){
   // la copertina si vede nitida, con il colore del cielo sopra in trasparenza
   const al=.35+.3*n;
   const skyEl=document.getElementById('sky');
-  skyEl.style.background=coverBg?`linear-gradient(180deg,${rgba(ca[0],al)} 0%,${rgba(ca[1],al+.05)} 55%,${rgba(ca[2],al+.15)} 100%),url(${coverBg}) center/cover no-repeat,${c[2]}`:sky;
+  skyEl.style.background=coverBg?`linear-gradient(180deg,${rgba(ca[0],al)} 0%,${rgba(ca[1],al+.05)} 55%,${rgba(ca[2],al+.15)} 100%),url(${coverBg}) 50% 45%/min(88vw,62vh) no-repeat,${sky}`:sky;
   skyEl.style.backgroundColor=c[2];document.documentElement.style.background=c[2];
   try{document.querySelector('meta[name=theme-color]').setAttribute('content',c[0]);}catch(e){}
 }
