@@ -1152,7 +1152,7 @@ function paintSky(){
   // la copertina si vede nitida, con il colore del cielo sopra in trasparenza
   const al=.35+.3*n;
   const skyEl=document.getElementById('sky');
-  const cs=Math.round(Math.min(innerWidth*.88,innerHeight*.62));   // cerchio della copertina, centrato sulla cassa (vedi spkPos)
+  const cs=Math.round(Math.min(innerWidth*1.05,innerHeight*.74));   // cerchio della copertina, centrato sulla cassa (vedi spkPos)
   skyEl.style.background=coverBg?`linear-gradient(180deg,${rgba(ca[0],al)} 0%,${rgba(ca[1],al+.05)} 55%,${rgba(ca[2],al+.15)} 100%),url(${coverBg}) 50% ${Math.round(innerHeight*.58-cs/2)}px/${cs}px no-repeat,${sky}`:sky;
   skyEl.style.backgroundColor=c[2];document.documentElement.style.background=c[2];
   try{document.querySelector('meta[name=theme-color]').setAttribute('content',c[0]);}catch(e){}
@@ -1181,7 +1181,7 @@ function draw(dt){
   const p=spkPos();
   // la copertina reagisce: pulsa col basso e le onde la attraversano illuminandola
   if(covImg&&(RINGS.length||pump>.02)){
-    const cs=Math.round(Math.min(W*.88,H*.62)),ccx=W*.5,ccy=H*.58;   // stesso cerchio dello sfondo (paintSky)
+    const cs=Math.round(Math.min(W*1.05,H*.74)),ccx=W*.5,ccy=H*.58;   // stesso cerchio dello sfondo (paintSky)
     ctx.save();ctx.globalCompositeOperation='screen';
     if(pump>.02){const s=cs*(1+pump*.05);ctx.globalAlpha=Math.min(.45,pump*.4);ctx.drawImage(covImg,ccx-s/2,ccy-s/2,s,s);}
     for(const r of RINGS){const q=r.t/1.5;if(q>=1)continue;
