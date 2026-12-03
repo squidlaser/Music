@@ -420,6 +420,12 @@ async function blurredBg(s){
   try{if(bl>0)x.filter=`blur(${bl*cw/540}px)`;}catch(e){}   // la sfocatura resta uguale a ogni risoluzione
   const k=Math.max(cw/im.width,cw/im.height)*1.04,w=im.width*k,h=im.height*k;   // un filo più grande, così i bordi sfocati non si vedono
   x.drawImage(im,(cw-w)/2,(cw-h)/2,w,h);
+  // bordo sfumato: la copertina si dissolve piano nel cielo
+  try{x.filter='none';}catch(e){}
+  x.globalCompositeOperation='destination-in';
+  const g=x.createRadialGradient(cw/2,cw/2,cw*.27,cw/2,cw/2,cw/2);
+  g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(.55,'rgba(0,0,0,.75)');g.addColorStop(1,'rgba(0,0,0,0)');
+  x.fillStyle=g;x.fillRect(0,0,cw,cw);x.globalCompositeOperation='source-over';
   const d=await new Promise(r=>c.toBlob(bl=>r(bl?URL.createObjectURL(bl):c.toDataURL('image/png')),'image/png'));
   for(const [k2,v] of bgCache)if(k2.startsWith(s.id+'|')){if(v.startsWith('blob:'))URL.revokeObjectURL(v);bgCache.delete(k2);}   // tiene solo l'ultima
   bgCache.set(key,d);return d;
@@ -1098,6 +1104,7 @@ const cv=document.getElementById('fx'),ctx=cv.getContext('2d'),sqImg=document.ge
 let DPR=1,spkOn=0;
 let W=innerWidth,H=innerHeight,t=0,last=0,running=true,raf=0;
 let x=W*.5,y=H*.4,vx=0,vy=0,beat=0,bassAvg=0,cool=0,quiet=0,djK=0,rings=0,prevBass=0,fluxAvg=0,pump=0,spin=0,spinV=0,spinDir=1;
+let covImg=null;
 let tiltX=0,tiltY=0,tTX=0,tTY=0,tBase=null,lastS=0,lastLed='';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function sizes(){
@@ -1133,7 +1140,8 @@ function skyNow(){
 }
 let skyKey='';
 let coverBg=null;
-window.setCoverBg=u=>{if(u===coverBg)return;coverBg=u;skyKey='';paintSky();};
+window.setCoverBg=u=>{if(u===coverBg)return;coverBg=u;skyKey='';paintSky();
+  if(u){const im=new Image();im.onload=()=>{if(coverBg===u){covImg=im;if(!running)draw(0);}};im.src=u;}else covImg=null;};
 function paintSky(){
   const [n,du]=skyNow(),key=n.toFixed(2)+du.toFixed(2)+(coverBg?coverBg.length:0);if(key===skyKey)return;skyKey=key;
 
@@ -1171,6 +1179,16 @@ let st={x:0,y:0,rot:0,sc:1,S:100,shx:0,shy:0,srot:0,sx:1,sy:1,wf:1,tw:1,led:'#33
 function draw(dt){
   ctx.clearRect(0,0,W,H);
   const p=spkPos();
+  // la copertina reagisce: pulsa col basso e le onde la attraversano illuminandola
+  if(covImg&&(RINGS.length||pump>.02)){
+    const cs=Math.round(Math.min(W*.88,H*.62)),ccx=W*.5,ccy=H*.58;   // stesso cerchio dello sfondo (paintSky)
+    ctx.save();ctx.globalCompositeOperation='screen';
+    if(pump>.02){const s=cs*(1+pump*.05);ctx.globalAlpha=Math.min(.45,pump*.4);ctx.drawImage(covImg,ccx-s/2,ccy-s/2,s,s);}
+    for(const r of RINGS){const q=r.t/1.5;if(q>=1)continue;
+      const e=1-Math.pow(1-q,2),rad=r.R*(.08+.92*e),bw=10+r.lw*6;
+      ctx.save();ctx.beginPath();ctx.arc(r.x,r.y,rad+bw,0,Math.PI*2);ctx.arc(r.x,r.y,Math.max(0,rad-bw),0,Math.PI*2,true);ctx.clip();
+      const s=cs*1.06;ctx.globalAlpha=(1-q)*.7;ctx.drawImage(covImg,ccx-s/2,ccy-s/2,s,s);ctx.restore();}
+    ctx.restore();ctx.globalAlpha=1;}
   // cassa
   ctx.save();ctx.globalAlpha=.55+.45*spkOn;
   ctx.translate(p.cx+st.shx,p.cy+st.shy);ctx.rotate(st.srot);ctx.scale(st.sx,st.sy);
