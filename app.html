@@ -26,6 +26,9 @@
   #sky{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100lvh;z-index:-2;pointer-events:none;background:#0b4f80}
   #world{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
   #fx{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+  /* elenco allargato: lo sfondo si scurisce così i testi si leggono meglio */
+  #world::after{content:'';position:absolute;inset:0;background:rgba(2,8,18,.62);opacity:0;transition:opacity .35s}
+  body.list-open #world::after{opacity:1}
   html,body{margin:0;color:var(--text);font-family:'Outfit',system-ui,sans-serif;height:100%}
   body{display:flex;flex-direction:column;min-height:100vh}
   button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -629,7 +632,7 @@ let listMini=true;try{listMini=localStorage.getItem('mm-list-mini')!=='0';}catch
 $('listTgl').onclick=()=>{listMini=!listMini;try{localStorage.setItem('mm-list-mini',listMini?'1':'0');}catch(e){}render();};
 function render(){
   // elenco stretto solo se c'è qualcosa da mostrare (con l'elenco vuoto servono i messaggi)
-  const mini=listMini&&songs.length>0;document.body.classList.toggle('list-mini',mini);$('listTgl').textContent=mini?'»':'«';
+  const mini=listMini&&songs.length>0;document.body.classList.toggle('list-mini',mini);document.body.classList.toggle('list-open',!listMini&&songs.length>0);$('listTgl').textContent=mini?'»':'«';
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===view.tab));
   $('searchBox').style.display=(view.tab==='songs'||view.playlist)?'flex':'none';
   const L=$('list'); let h='';
