@@ -1116,7 +1116,7 @@ const cv=document.getElementById('fx'),ctx=cv.getContext('2d'),sqImg=document.ge
 let DPR=1,spkOn=0;
 let W=innerWidth,H=innerHeight,t=0,last=0,running=true,raf=0;
 let x=W*.5,y=H*.4,vx=0,vy=0,beat=0,bassAvg=0,cool=0,quiet=0,djK=0,rings=0,prevBass=0,fluxAvg=0,pump=0,spin=0,spinV=0,spinDir=1;
-let covImg=null;
+let covImg=null,hpJ=0,hpV=0;
 let tiltX=0,tiltY=0,tTX=0,tTY=0,tBase=null,lastS=0,lastLed='';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function sizes(){
@@ -1217,22 +1217,20 @@ function sqParts(){
       const w=sqImg.naturalWidth,h=sqImg.naturalHeight,c=document.createElement('canvas');c.width=w;c.height=h;
       const x=c.getContext('2d');x.drawImage(sqImg,0,0);const im=x.getImageData(0,0,w,h),d=im.data;
       const hpM=new ImageData(w,h),glM=new ImageData(w,h),dark=new Uint8Array(w*h);
-      for(let i=0;i<w*h;i++){const o=i*4;if(d[o+3]>100&&d[o]+d[o+1]+d[o+2]<150)dark[i]=1;}
+      for(let i=0;i<w*h;i++){const o=i*4;if(d[o+3]>8&&d[o]+d[o+1]+d[o+2]<150)dark[i]=1;}
       for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=yy*w+xx;if(!dark[i])continue;
-        const u=xx/w,v=yy/h,glass=v>=.45&&((u>=.30&&u<=.70)||v>=.61),M=glass?glM:hpM;M.data[i*4+3]=d[i*4+3];
+        const u=xx/w,v=yy/h,glass=v>=.46&&u>=.235&&u<=.765,M=glass?glM:hpM;M.data[i*4+3]=d[i*4+3];
         if(!glass){   // tolgo le cuffie dall'immagine di base e riempio il buco col colore accanto
           let l=xx,r=xx;while(l>0&&dark[yy*w+l])l--;while(r<w-1&&dark[yy*w+r])r++;
           const ol=(yy*w+l)*4,or=(yy*w+r)*4;
-          if(d[ol+3]>128&&d[or+3]>128&&!dark[yy*w+l]&&!dark[yy*w+r]){const k=(xx-l)/(r-l||1);for(let j=0;j<3;j++)d[i*4+j]=d[ol+j]*(1-k)+d[or+j]*k;}
+          if(d[ol+3]>200&&d[or+3]>200&&!dark[yy*w+l]&&!dark[yy*w+r]){const k=(xx-l)/(r-l||1);for(let j=0;j<3;j++)d[i*4+j]=d[ol+j]*(1-k)+d[or+j]*k;}
           else d[i*4+3]=0;}}
       x.putImageData(im,0,0);SQ.base=c;
       const mk=D=>{const m=document.createElement('canvas');m.width=w;m.height=h;m.getContext('2d').putImageData(D,0,0);return m;};
       SQ.hpM=mk(hpM);SQ.glM=mk(glM);SQ.ready=true;}
-    if(SQ.tex!==covImg){SQ.tex=covImg;
+    if(!SQ.hp){
       const tx=M=>{const w=M.width,h=M.height,c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');
-        if(covImg&&covImg.naturalWidth){const k=Math.max(w/covImg.naturalWidth,h/covImg.naturalHeight),iw=covImg.naturalWidth*k,ih=covImg.naturalHeight*k;
-          x.drawImage(covImg,(w-iw)/2,(h-ih)/2,iw,ih);x.fillStyle='rgba(0,0,0,.28)';x.fillRect(0,0,w,h);}
-        else{x.fillStyle='#000';x.fillRect(0,0,w,h);}
+        x.fillStyle='#000';x.fillRect(0,0,w,h);   // nere come nell'immagine (niente copertina)
         x.globalCompositeOperation='destination-in';x.drawImage(M,0,0);return c;};
       SQ.hp=tx(SQ.hpM);SQ.gl=tx(SQ.glM);}
     return true;
@@ -1271,8 +1269,9 @@ function draw(dt){
     if(!dj)ctx.drawImage(sqImg,-S/2,-h/2,S,h);
     else{   // modalità DJ: cuffie e occhiali con la copertina; le cuffie pulsano a tempo
       ctx.drawImage(SQ.base,-S/2,-h/2,S,h);ctx.drawImage(SQ.gl,-S/2,-h/2,S,h);
+      // le cuffie saltano via dalla testa a ogni colpo, più forte è il volume più in alto vanno
       const cx=-S/2+S*SQ.cx,cy=-h/2+h*SQ.cy,hp=st.hp||1;
-      ctx.translate(cx,cy);ctx.scale(hp,hp);ctx.translate(-cx,-cy);ctx.drawImage(SQ.hp,-S/2,-h/2,S,h);}
+      ctx.translate(cx,cy-(st.hpY||0)*h);ctx.rotate(st.hpR||0);ctx.scale(hp,hp);ctx.translate(-cx,-cy);ctx.drawImage(SQ.hp,-S/2,-h/2,S,h);}
     ctx.restore();}
   // bolle
   for(let i=BUBS.length-1;i>=0;i--){const b=BUBS[i];b.t+=dt;const q=b.t/b.d;if(q>=1){BUBS.splice(i,1);continue;}
@@ -1325,9 +1324,13 @@ function step(dt){
   const sc=1+beat*.08+Math.sin(t*2.2)*.015;
   const pl=mu.playing?1:0;
   spkOn+=((pl)-spkOn)*Math.min(1,dt*1.5);
+  // cuffie che saltano: spinta proporzionale al colpo e al volume, poi ricadono sulla testa
+  if(kick)hpV=Math.max(hpV,(.9+kick*1.6)*(.5+Math.min(1,mu.level)));
+  hpV-=9*dt;hpJ+=hpV*dt;if(hpJ<=0){hpJ=0;hpV=hpV<-.6?-hpV*.25:0;}
+  if(!mu.playing){hpJ*=Math.exp(-6*dt);hpV=Math.min(hpV,0);}
   // la cassa galleggia: sale e scende piano e dondola un po'
   const fx=Math.sin(t*.55)*p.w*.04,fy=Math.sin(t*.9)*p.h*.06+Math.sin(t*1.7)*p.h*.012,frot=Math.sin(t*.7+.8)*.05;
-  st={x,y,rot,sc,S,fx,fy,frot,hp:1+pump*.16+beat*.06,shx:Math.sin(t*31)*pump*8*pl,shy:-pump*24*pl,srot:Math.sin(t*19)*pump*.08*pl,
+  st={x,y,rot,sc,S,fx,fy,frot,hp:1+pump*.12+beat*.05,hpY:hpJ,hpR:hpJ*Math.sin(t*23)*.9,shx:Math.sin(t*31)*pump*8*pl,shy:-pump*24*pl,srot:Math.sin(t*19)*pump*.08*pl,
       sx:1+pump*.16,sy:1+pump*.1,wf:1+pump*.35+mu.bass*.12,tw:1+mu.level*.5+beat*.15,
       led:mu.playing?(beat>.3?'#ffd166':'#ff7a45'):'#333'};
   draw(dt);
