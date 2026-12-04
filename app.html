@@ -1350,10 +1350,25 @@ layout();step(0);start();
 // Versione per computer: si installa dal browser (Chrome / Edge). Nell'app Android non serve.
 if(!window.AndroidApp&&'serviceWorker' in navigator&&location.protocol==='https:'){
   navigator.serviceWorker.register('sw-pc.js',{scope:'./'}).catch(()=>{});
+  // il tasto c'è sempre sul computer (finché l'app non gira già installata);
+  // se il browser offre l'installazione diretta la usa, altrimenti spiega come fare
   let ev=null;const b=document.getElementById('instBtn');
-  addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;b.hidden=false;});
-  b.onclick=async()=>{if(!ev)return;ev.prompt();try{await ev.userChoice;}catch(e){}ev=null;b.hidden=true;};
-  addEventListener('appinstalled',()=>{b.hidden=true;});
+  const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  const phone=/android|iphone|ipad/i.test(navigator.userAgent);
+  b.hidden=installed()||phone;
+  addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;if(!installed())b.hidden=false;});
+  b.onclick=async()=>{
+    if(ev){ev.prompt();try{await ev.userChoice;}catch(e){}ev=null;return;}
+    const ua=navigator.userAgent,edge=/Edg\//.test(ua),ff=/Firefox\//.test(ua),saf=/Safari\//.test(ua)&&!/Chrome|Chromium|Edg\//.test(ua);
+    const how=ff?'<p>Firefox non può installare le app dei siti. Apri questa pagina con <b>Chrome</b> o <b>Edge</b> e riprova.</p>'
+      :saf?'<p>In Safari (Mac): menu <b>File → Aggiungi al Dock</b>.</p>'
+      :edge?'<p>In Edge: clicca l’icona <b>App disponibile</b> a destra nella barra degli indirizzi, oppure menu <b>…</b> → <b>App</b> → <b>Installa questo sito come app</b>.</p>'
+      :'<p>In Chrome: clicca l’icona <b>Installa</b> (un monitor con la freccia) a destra nella barra degli indirizzi, oppure menu <b>⋮</b> → <b>Trasmetti, salva e condividi</b> → <b>Installa pagina come app</b>.</p>';
+    openSheet(`<h3>Installa SquidSound sul computer</h3><div style="padding:0 8px 8px;line-height:1.45">${how}
+      <p class="sub">Se l’hai già installata, aprila dal menu Start / Applicazioni.</p></div>
+      <button class="opt" id="instOk">OK</button>`);
+    document.getElementById('instOk').onclick=closeSheet;};
+  addEventListener('appinstalled',()=>{b.hidden=true;toast('SquidSound installata');});
 }
 // sul computer: barra spaziatrice = play/pausa (se non stai scrivendo)
 if(!window.AndroidApp)addEventListener('keydown',e=>{
