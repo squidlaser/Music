@@ -23,6 +23,7 @@
   .box h2{font-size:17px;margin:0 0 10px}
   ol{margin:0;padding-left:22px;line-height:1.5;color:#dbe8f3}
   li{margin-bottom:10px}
+  .btn.alt{background:rgba(255,255,255,.14);color:#f3eff8;margin-top:14px;font-size:17px}
   .warn{display:none;background:rgba(255,122,69,.18);border:1px solid rgba(255,122,69,.5);border-radius:14px;padding:12px 14px;margin:0 0 20px;color:#ffd9c8;line-height:1.4}
 </style>
 </head>
@@ -30,12 +31,13 @@
 <main>
   <img class="icon" src="icon-512.png" alt="Icona di SquidSound">
   <h1>SquidSound</h1>
-  <p class="lead">Il lettore musicale per Android.<br>Ascolta la tua musica e organizzala in playlist.</p>
+  <p class="lead">Il lettore musicale per Android e computer.<br>Ascolta la tua musica e organizzala in playlist.</p>
 
-  <div class="warn" id="warn">Questa app è per <b>Android</b>. Apri questa pagina dal tuo telefono Android per scaricarla.</div>
+  <div class="warn" id="warn">Sei su un <b>computer</b>? Usa il pulsante <b>Installa sul computer</b> qui sotto. Per il telefono, apri questa pagina da Android.</div>
 
   <a class="btn" id="dl" href="https://github.com/squidlaser/Music/releases/latest/download/SquidSound.apk">⬇ Scarica l'app per Android</a>
   <div class="ver" id="ver">File APK · circa 1 MB</div>
+  <a class="btn alt" href="app.html">💻 Installa sul computer</a>
 
 
   <div class="box">
@@ -48,13 +50,22 @@
       <li>Apri <b>SquidSound</b> dalle tue app e aggiungi i brani con <b>+ Aggiungi</b>.</li>
     </ol>
   </div>
-  <p class="ver" style="margin-top:18px">Per aggiornare: scarica di nuovo da qui e installa sopra. Brani e playlist restano.</p>
+  <div class="box">
+    <h2>Sul computer (Windows, Mac, Linux)</h2>
+    <ol>
+      <li>Apri questa pagina con <b>Chrome</b> o <b>Edge</b> e clicca <b>Installa sul computer</b>.</li>
+      <li>Nell'app clicca <b>💻 Installa</b> in alto (oppure l'icona di installazione nella barra degli indirizzi) e conferma.</li>
+      <li>SquidSound si apre in una finestra sua e la trovi tra i programmi, come le altre app.</li>
+      <li>Aggiungi i brani con <b>+ Aggiungi</b>: scegli i file e vengono salvati nell'app. La barra spaziatrice fa play/pausa.</li>
+    </ol>
+  </div>
+  <p class="ver" style="margin-top:18px">Android: per aggiornare scarica di nuovo da qui e installa sopra. Sul computer l’app si aggiorna da sola. Brani e playlist restano.</p>
 </main>
 <script>
   // non è un telefono Android: mostra l'avviso
   if(!/android/i.test(navigator.userAgent)) document.getElementById('warn').style.display='block';
   // chi aveva installato la vecchia versione web: toglie la copia salvata, così vede questa pagina
-  if('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});
+  if('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>{const w=r.active||r.waiting||r.installing;if(w&&/\/sw\.js$/.test(w.scriptURL))r.unregister();})).catch(()=>{});
   // versione più recente (se GitHub risponde)
   fetch('https://api.github.com/repos/squidlaser/Music/releases/latest').then(r=>r.ok?r.json():null).then(j=>{
     if(!j)return;const a=(j.assets||[]).find(x=>x.name==='SquidSound.apk');
