@@ -443,7 +443,7 @@ async function blurredBg(s){
   bgCache.set(key,d);return d;
 }
 async function updateCoverBg(s){
-  try{if(s&&s.cover){const d=await blurredBg(s);if(queue[qi]===s.id&&window.setCoverBg)window.setCoverBg(d);}
+  try{if(s&&s.cover){const d=coverURL(s);if(queue[qi]===s.id&&window.setCoverBg)window.setCoverBg(d);}
     else if(window.setCoverBg)window.setCoverBg(null);}catch(e){if(window.setCoverBg)window.setCoverBg(null);}
 }
 let coverTarget=null;
@@ -1169,7 +1169,7 @@ function paintSky(){
   const al=.35+.3*n;
   const skyEl=document.getElementById('sky');
   const cs=Math.round(Math.min(innerWidth*.8,innerHeight*.56));   // cerchio della copertina, centrato sulla cassa (vedi spkPos)
-  skyEl.style.background=coverBg?`linear-gradient(180deg,${rgba(ca[0],al)} 0%,${rgba(ca[1],al+.05)} 55%,${rgba(ca[2],al+.15)} 100%),url(${coverBg}) 50% ${Math.round(innerHeight*.58-cs/2)}px/${cs}px no-repeat,${sky}`:sky;
+  skyEl.style.background=sky;   // la copertina ora sta sulla cassa, non più nello sfondo
   skyEl.style.backgroundColor=c[2];document.documentElement.style.background=c[2];
   try{document.querySelector('meta[name=theme-color]').setAttribute('content',c[0]);}catch(e){}
 }
@@ -1217,22 +1217,17 @@ function draw(dt){
   ctx.clearRect(0,0,W,H);
   const p=spkPos();
   underwater(dt);
-  // la copertina reagisce: pulsa col basso e le onde la attraversano illuminandola
-  if(covImg&&(RINGS.length||pump>.02)){
-    const cs=Math.round(Math.min(W*.8,H*.56)),ccx=W*.5,ccy=H*.58;   // stesso cerchio dello sfondo (paintSky)
-    ctx.save();ctx.globalCompositeOperation='screen';
-    if(pump>.02){const s=cs*(1+pump*.05);ctx.globalAlpha=Math.min(.45,pump*.4);ctx.drawImage(covImg,ccx-s/2,ccy-s/2,s,s);}
-    for(const r of RINGS){const q=r.t/1.5;if(q>=1)continue;
-      const e=1-Math.pow(1-q,2),rad=r.R*(.08+.92*e),bw=10+r.lw*6;
-      ctx.save();ctx.beginPath();ctx.arc(r.x,r.y,rad+bw,0,Math.PI*2);ctx.arc(r.x,r.y,Math.max(0,rad-bw),0,Math.PI*2,true);ctx.clip();
-      const s=cs*1.06;ctx.globalAlpha=(1-q)*.7;ctx.drawImage(covImg,ccx-s/2,ccy-s/2,s,s);ctx.restore();}
-    ctx.restore();ctx.globalAlpha=1;}
   // cassa
   ctx.save();ctx.globalAlpha=.55+.45*spkOn;
   ctx.translate(p.cx+st.shx,p.cy+st.shy);ctx.rotate(st.srot);ctx.scale(st.sx,st.sy);
   const k=p.w/120;ctx.scale(k,k);ctx.translate(-60,-85);
   ctx.fillStyle='rgba(0,0,0,.25)';rr(8,14,112,162,26);ctx.fill();          // ombra semplice
   ctx.fillStyle='#0b0b0d';rr(4,4,112,162,26);ctx.fill();
+  // la copertina del brano fa da "pelle" della cassa
+  if(covImg&&covImg.naturalWidth){ctx.save();rr(4,4,112,162,26);ctx.clip();
+    const kk=Math.max(112/covImg.naturalWidth,162/covImg.naturalHeight),iw=covImg.naturalWidth*kk,ih=covImg.naturalHeight*kk;
+    ctx.drawImage(covImg,4+(112-iw)/2,4+(162-ih)/2,iw,ih);
+    ctx.fillStyle='rgba(0,0,0,.28)';ctx.fillRect(4,4,112,162);ctx.restore();}
   ctx.lineWidth=3;ctx.strokeStyle='#1d1f26';ctx.stroke();
   circ(96,22,4,st.led);
   ctx.save();ctx.translate(60,46);ctx.scale(st.tw,st.tw);circ(0,0,17,'#17181d');circ(0,0,11,'#22242b');circ(0,0,5,'#0b0b0d');ctx.restore();
