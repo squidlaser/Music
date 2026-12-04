@@ -1116,7 +1116,7 @@ const cv=document.getElementById('fx'),ctx=cv.getContext('2d'),sqImg=document.ge
 let DPR=1,spkOn=0;
 let W=innerWidth,H=innerHeight,t=0,last=0,running=true,raf=0;
 let x=W*.5,y=H*.4,vx=0,vy=0,beat=0,bassAvg=0,cool=0,quiet=0,djK=0,rings=0,prevBass=0,fluxAvg=0,pump=0,spin=0,spinV=0,spinDir=1;
-let covImg=null,hpJ=0,hpV=0;
+let covImg=null;
 let tiltX=0,tiltY=0,tTX=0,tTY=0,tBase=null,lastS=0,lastLed='';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function sizes(){
@@ -1269,7 +1269,7 @@ function draw(dt){
     if(!dj)ctx.drawImage(sqImg,-S/2,-h/2,S,h);
     else{   // modalità DJ: cuffie e occhiali con la copertina; le cuffie pulsano a tempo
       ctx.drawImage(SQ.base,-S/2,-h/2,S,h);ctx.drawImage(SQ.gl,-S/2,-h/2,S,h);
-      // le cuffie saltano via dalla testa a ogni colpo, più forte è il volume più in alto vanno
+      // le cuffie restano sulla testa e si muovono un po' a tempo
       const cx=-S/2+S*SQ.cx,cy=-h/2+h*SQ.cy,hp=st.hp||1;
       ctx.translate(cx,cy-(st.hpY||0)*h);ctx.rotate(st.hpR||0);ctx.scale(hp,hp);ctx.translate(-cx,-cy);ctx.drawImage(SQ.hp,-S/2,-h/2,S,h);}
     ctx.restore();}
@@ -1324,13 +1324,9 @@ function step(dt){
   const sc=1+beat*.08+Math.sin(t*2.2)*.015;
   const pl=mu.playing?1:0;
   spkOn+=((pl)-spkOn)*Math.min(1,dt*1.5);
-  // cuffie che saltano: spinta proporzionale al colpo e al volume, poi ricadono sulla testa
-  if(kick)hpV=Math.max(hpV,(.9+kick*1.6)*(.5+Math.min(1,mu.level)));
-  hpV-=9*dt;hpJ+=hpV*dt;if(hpJ<=0){hpJ=0;hpV=hpV<-.6?-hpV*.25:0;}
-  if(!mu.playing){hpJ*=Math.exp(-6*dt);hpV=Math.min(hpV,0);}
   // la cassa galleggia: sale e scende piano e dondola un po'
   const fx=Math.sin(t*.55)*p.w*.04,fy=Math.sin(t*.9)*p.h*.06+Math.sin(t*1.7)*p.h*.012,frot=Math.sin(t*.7+.8)*.05;
-  st={x,y,rot,sc,S,fx,fy,frot,hp:1+pump*.12+beat*.05,hpY:hpJ,hpR:hpJ*Math.sin(t*23)*.9,shx:Math.sin(t*31)*pump*8*pl,shy:-pump*24*pl,srot:Math.sin(t*19)*pump*.08*pl,
+  st={x,y,rot,sc,S,fx,fy,frot,hp:1+pump*.07+beat*.03,hpY:pump*.025,hpR:Math.sin(t*5)*pump*.07,shx:Math.sin(t*31)*pump*8*pl,shy:-pump*24*pl,srot:Math.sin(t*19)*pump*.08*pl,
       sx:1+pump*.16,sy:1+pump*.1,wf:1+pump*.35+mu.bass*.12,tw:1+mu.level*.5+beat*.15,
       led:mu.playing?(beat>.3?'#ffd166':'#ff7a45'):'#333'};
   draw(dt);
