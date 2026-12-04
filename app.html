@@ -144,6 +144,15 @@
   .banner .pill{margin-top:8px}
   .fav-dot{color:#ff6b8a}
   .p-top{cursor:pointer}
+  /* elenco stretto: solo le copertine; la freccia lo allarga */
+  .tgl{width:38px;height:36px;border-radius:999px;background:var(--panel);color:var(--text);font-size:18px;font-weight:700;display:grid;place-items:center;flex:none}
+  main{transition:width .3s,max-width .3s}
+  body.list-mini .search{display:none!important}
+  body.list-mini main{width:80px;max-width:80px;margin-left:12px;margin-right:auto;padding:0 6px 200px}
+  body.list-mini main .info,body.list-mini main .more,body.list-mini main .pl-head,body.list-mini main .banner,body.list-mini main .note{display:none}
+  body.list-mini main .row{padding:6px;gap:0;justify-content:center}
+  body.list-mini main .back{font-size:0;padding:4px 0 10px;justify-content:center;width:100%}
+  body.list-mini main .back::before{content:'‹';font-size:30px;line-height:1;color:var(--text)}
 </style>
 </head>
 <body>
@@ -155,6 +164,7 @@
   <input type="file" id="fileIn" accept="audio/*,.mp3,.m4a,.aac,.webm,.opus,.ogg,.oga,.wav,.flac" multiple hidden>
 </header>
 <div class="tabs">
+  <button class="tgl" id="listTgl" aria-label="Allarga o stringi l’elenco">»</button>
   <button class="tab on" data-tab="songs">Brani</button>
   <button class="tab" data-tab="playlists">Playlist</button>
 </div>
@@ -619,7 +629,11 @@ function filtered(list){
   const q=$('search').value.trim().toLowerCase();
   return q?list.filter(s=>(s.title+' '+s.artist).toLowerCase().includes(q)):list;
 }
+let listMini=true;try{listMini=localStorage.getItem('mm-list-mini')!=='0';}catch(e){}
+$('listTgl').onclick=()=>{listMini=!listMini;try{localStorage.setItem('mm-list-mini',listMini?'1':'0');}catch(e){}render();};
 function render(){
+  // elenco stretto solo se c'è qualcosa da mostrare (con l'elenco vuoto servono i messaggi)
+  const mini=listMini&&songs.length>0;document.body.classList.toggle('list-mini',mini);$('listTgl').textContent=mini?'»':'«';
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===view.tab));
   $('searchBox').style.display=(view.tab==='songs'||view.playlist)?'flex':'none';
   const L=$('list'); let h='';
