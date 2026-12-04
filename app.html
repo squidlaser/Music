@@ -1168,7 +1168,7 @@ function paintSky(){
   // la copertina si vede nitida, con il colore del cielo sopra in trasparenza
   const al=.35+.3*n;
   const skyEl=document.getElementById('sky');
-  const cs=Math.round(Math.min(innerWidth*1.05,innerHeight*.74));   // cerchio della copertina, centrato sulla cassa (vedi spkPos)
+  const cs=Math.round(Math.min(innerWidth*.8,innerHeight*.56));   // cerchio della copertina, centrato sulla cassa (vedi spkPos)
   skyEl.style.background=coverBg?`linear-gradient(180deg,${rgba(ca[0],al)} 0%,${rgba(ca[1],al+.05)} 55%,${rgba(ca[2],al+.15)} 100%),url(${coverBg}) 50% ${Math.round(innerHeight*.58-cs/2)}px/${cs}px no-repeat,${sky}`:sky;
   skyEl.style.backgroundColor=c[2];document.documentElement.style.background=c[2];
   try{document.querySelector('meta[name=theme-color]').setAttribute('content',c[0]);}catch(e){}
@@ -1192,12 +1192,34 @@ window.fxTap=(x,y)=>{if(TAPS.length<6)TAPS.push({x,y,t:0});if(!running)draw(0);}
 function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
 function circ(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();}
 let st={x:0,y:0,rot:0,sc:1,S:100,shx:0,shy:0,srot:0,sx:1,sy:1,wf:1,tw:1,led:'#333'};
+// sott'acqua: raggi di luce dalla superficie e pulviscolo che sale piano
+const RAYS=Array.from({length:5},(_,i)=>({x:.08+i*.21+Math.random()*.08,w:.06+Math.random()*.08,sk:(Math.random()-.5)*.25,ph:Math.random()*6.28}));
+const MOTES=Array.from({length:26},()=>({x:Math.random(),y:Math.random(),r:.7+Math.random()*1.6,sp:.006+Math.random()*.018,ph:Math.random()*6.28,a:.15+Math.random()*.3}));
+function underwater(dt){
+  let n=0;try{n=skyNow()[0];}catch(e){}
+  const dim=1-.6*n;
+  ctx.save();
+  const g=ctx.createLinearGradient(0,0,0,H*.8);g.addColorStop(0,'rgba(220,245,255,.16)');g.addColorStop(.5,'rgba(200,235,255,.06)');g.addColorStop(1,'rgba(200,235,255,0)');
+  ctx.fillStyle=g;
+  for(const r of RAYS){
+    const xt=(r.x+Math.sin(t*.22+r.ph)*.05)*W,xb=xt+r.sk*W+Math.sin(t*.17+r.ph*1.7)*W*.04,wt=r.w*W*.5,wb=r.w*W*1.7;
+    ctx.globalAlpha=dim*(.55+.45*Math.sin(t*.5+r.ph*2));
+    ctx.beginPath();ctx.moveTo(xt-wt/2,0);ctx.lineTo(xt+wt/2,0);ctx.lineTo(xb+wb/2,H*.8);ctx.lineTo(xb-wb/2,H*.8);ctx.closePath();ctx.fill();}
+  ctx.fillStyle='#e6f7ff';
+  for(const m of MOTES){
+    m.y-=m.sp*(dt||0);if(m.y<-.02){m.y=1.02;m.x=Math.random();}
+    const mx=(m.x+Math.sin(t*.7+m.ph)*.012)*W,my=m.y*H;
+    ctx.globalAlpha=m.a*(.6+.4*Math.sin(t*1.3+m.ph))*(.5+.5*dim);
+    ctx.beginPath();ctx.arc(mx,my,m.r,0,Math.PI*2);ctx.fill();}
+  ctx.restore();ctx.globalAlpha=1;
+}
 function draw(dt){
   ctx.clearRect(0,0,W,H);
   const p=spkPos();
+  underwater(dt);
   // la copertina reagisce: pulsa col basso e le onde la attraversano illuminandola
   if(covImg&&(RINGS.length||pump>.02)){
-    const cs=Math.round(Math.min(W*1.05,H*.74)),ccx=W*.5,ccy=H*.58;   // stesso cerchio dello sfondo (paintSky)
+    const cs=Math.round(Math.min(W*.8,H*.56)),ccx=W*.5,ccy=H*.58;   // stesso cerchio dello sfondo (paintSky)
     ctx.save();ctx.globalCompositeOperation='screen';
     if(pump>.02){const s=cs*(1+pump*.05);ctx.globalAlpha=Math.min(.45,pump*.4);ctx.drawImage(covImg,ccx-s/2,ccy-s/2,s,s);}
     for(const r of RINGS){const q=r.t/1.5;if(q>=1)continue;
