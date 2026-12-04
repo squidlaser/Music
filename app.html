@@ -372,9 +372,6 @@ let setT=null;
 function openSettings(){
   const S=window.mmSettings;
   openSheet(`<h3>Impostazioni</h3>
-    <div class="set-row"><label>Sfocatura copertina <span id="vBlur">${S.blur===0?'nitida':S.blur+' px'}</span></label>
-      <input type="range" id="sBlur" min="0" max="12" step="0.5" value="${S.blur}">
-      <div class="hint">Quanto è sfocata la copertina dello sfondo.</div></div>
     <div class="set-row"><label>Risoluzione <span id="vRes">${RES[S.res].name}</span></label>
       <div class="seg" id="sRes">${Object.keys(RES).map(k=>`<button data-r="${k}" class="${S.res===k?'on':''}">${RES[k].name}</button>`).join('')}</div>
       <div class="hint">Più alta = sfondo più definito e più bolle, ma più lavoro per il telefono.</div></div>
@@ -384,8 +381,6 @@ function openSettings(){
       <div class="hint">Salva playlist, preferiti, copertine e impostazioni in un file (per esempio in Download).</div></div>`:''}
     <button class="opt" id="sDiag" style="padding:10px 8px;font-size:15px">🩺  Diagnostica (se qualcosa non va)</button>
     <div class="actions"><button class="pill" id="sReset">Ripristina</button><button class="pill accent" id="sOk">Fatto</button></div>`);
-  $('sBlur').oninput=e=>{S.blur=+e.target.value;$('vBlur').textContent=S.blur===0?'nitida':S.blur+' px';saveSettingsMM();
-    clearTimeout(setT);setT=setTimeout(()=>{const s=songs.find(x=>x.id===queue[qi]);if(s)updateCoverBg(s);},120);};
   $('sSpk').oninput=e=>{S.spk=+e.target.value;$('vSpk').textContent=Math.round(S.spk*100)+'%';saveSettingsMM();if(window.mmRelayout)window.mmRelayout();};
   $('sRes').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.res=b.dataset.r;saveSettingsMM();
     $('sRes').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));$('vRes').textContent=RES[S.res].name;
@@ -1219,7 +1214,7 @@ function draw(dt){
   underwater(dt);
   // cassa
   ctx.save();ctx.globalAlpha=.55+.45*spkOn;
-  ctx.translate(p.cx+st.shx,p.cy+st.shy);ctx.rotate(st.srot);ctx.scale(st.sx,st.sy);
+  ctx.translate(p.cx+st.shx+(st.fx||0),p.cy+st.shy+(st.fy||0));ctx.rotate(st.srot+(st.frot||0));ctx.scale(st.sx,st.sy);
   const k=p.w/120;ctx.scale(k,k);ctx.translate(-60,-85);
   ctx.fillStyle='rgba(0,0,0,.25)';rr(8,14,112,162,26);ctx.fill();          // ombra semplice
   ctx.fillStyle='#0b0b0d';rr(4,4,112,162,26);ctx.fill();
@@ -1293,7 +1288,9 @@ function step(dt){
   const sc=1+beat*.08+Math.sin(t*2.2)*.015;
   const pl=mu.playing?1:0;
   spkOn+=((pl)-spkOn)*Math.min(1,dt*1.5);
-  st={x,y,rot,sc,S,shx:Math.sin(t*31)*pump*8*pl,shy:-pump*24*pl,srot:Math.sin(t*19)*pump*.08*pl,
+  // la cassa galleggia: sale e scende piano e dondola un po'
+  const fx=Math.sin(t*.55)*p.w*.04,fy=Math.sin(t*.9)*p.h*.06+Math.sin(t*1.7)*p.h*.012,frot=Math.sin(t*.7+.8)*.05;
+  st={x,y,rot,sc,S,fx,fy,frot,shx:Math.sin(t*31)*pump*8*pl,shy:-pump*24*pl,srot:Math.sin(t*19)*pump*.08*pl,
       sx:1+pump*.16,sy:1+pump*.1,wf:1+pump*.35+mu.bass*.12,tw:1+mu.level*.5+beat*.15,
       led:mu.playing?(beat>.3?'#ffd166':'#ff7a45'):'#333'};
   draw(dt);
