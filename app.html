@@ -368,7 +368,7 @@ function openDiag(){
 }
 
 /* ---------- Impostazioni ---------- */
-window.mmSettings={blur:1.5,spk:1,res:'mid'};
+window.mmSettings={blur:1.5,spk:1,res:'mid',autoVol:true};
 const RES={low:{w:360,bub:10,name:'Bassa'},mid:{w:540,bub:18,name:'Media'},high:{w:900,bub:24,name:'Alta'},max:{w:0,bub:30,name:'Massima'}};
 try{Object.assign(window.mmSettings,JSON.parse(localStorage.getItem('mm-set')||'{}'));}catch(e){}
 function saveSettingsMM(){try{localStorage.setItem('mm-set',JSON.stringify(window.mmSettings));}catch(e){}}
@@ -381,6 +381,9 @@ function openSettings(){
       <div class="hint">Più alta = sfondo più definito e più bolle, ma più lavoro per il telefono.</div></div>
     <div class="set-row"><label>Grandezza cassa <span id="vSpk">${Math.round(S.spk*100)}%</span></label>
       <input type="range" id="sSpk" min="0.5" max="1.6" step="0.05" value="${S.spk}"></div>
+    <div class="set-row"><label>Volume automatico</label>
+      <div class="seg" id="sVol"><button data-v="1" class="${S.autoVol!==false?'on':''}">Sì</button><button data-v="0" class="${S.autoVol===false?'on':''}">No</button></div>
+      <div class="hint">Porta tutti i brani allo stesso volume: abbassa quelli troppo forti e alza un po’ quelli bassi.</div></div>
     ${HAS_FOLDERS?`<div class="set-row"><label>Backup</label><div class="seg"><button id="sBk">💾 Salva backup</button><button id="sRs">📂 Ripristina</button></div>
       <div class="hint">Salva playlist, preferiti, copertine e impostazioni in un file (per esempio in Download).</div></div>`:''}
     <button class="opt" id="sDiag" style="padding:10px 8px;font-size:15px">🩺  Diagnostica (se qualcosa non va)</button>
@@ -390,7 +393,9 @@ function openSettings(){
     $('sRes').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));$('vRes').textContent=RES[S.res].name;
     if(window.mmRelayout)window.mmRelayout();
     const s=songs.find(x=>x.id===queue[qi]);if(s)updateCoverBg(s);});
-  $('sReset').onclick=()=>{S.blur=1.5;S.spk=1;S.res='mid';saveSettingsMM();if(window.mmRelayout)window.mmRelayout();
+  $('sVol').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.autoVol=b.dataset.v==='1';saveSettingsMM();
+    $('sVol').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(window.mmAutoVol)window.mmAutoVol();});
+  $('sReset').onclick=()=>{S.blur=1.5;S.spk=1;S.res='mid';S.autoVol=true;saveSettingsMM();if(window.mmAutoVol)window.mmAutoVol();if(window.mmRelayout)window.mmRelayout();
     const s=songs.find(x=>x.id===queue[qi]);if(s)updateCoverBg(s);openSettings();};
   $('sOk').onclick=closeSheet;
   $('sDiag').onclick=openDiag;
@@ -765,13 +770,45 @@ function playFrom(ids,startId){
   qi=queue.indexOf(startId); loadAndPlay();
 }
 /* analizzatore: legge il volume della musica per lo sfondo */
-let actx=null,analyser=null,fbuf=null;
+let actx=null,analyser=null,fbuf=null,normGain=null,limiter=null,meter=null,mbuf=null;
+/* ---------- Volume automatico ----------
+   Misura quanto è "forte" ogni brano mentre suona (media dell'energia, ignorando i silenzi),
+   lo ricorda per la volta dopo e regola il volume verso lo stesso livello per tutti.
+   Il limitatore dopo evita che i picchi gracchino quando un brano viene alzato. */
+const VOL_TARGET=.16;
+let NORM={};try{NORM=JSON.parse(localStorage.getItem('mm-norm')||'{}');}catch(e){}
+let normFor=null,normTick=0;
+function setLimiter(){if(!limiter)return;const on=window.mmSettings.autoVol!==false,t=actx.currentTime;
+  limiter.threshold.setValueAtTime(on?-6:0,t);limiter.knee.setValueAtTime(on?4:0,t);limiter.ratio.setValueAtTime(on?12:1,t);
+  limiter.attack.setValueAtTime(.003,t);limiter.release.setValueAtTime(.25,t);}
+function normGainFor(N,early){if(!N||!N.n)return 1;const L=Math.sqrt(N.e/N.n);return Math.max(.25,Math.min(early?1:2,VOL_TARGET/Math.max(L,1e-4)));}
+window.mmAutoVol=()=>{setLimiter();if(!normGain)return;const on=window.mmSettings.autoVol!==false,id=queue[qi];
+  normGain.gain.setTargetAtTime(on?normGainFor(NORM[id],false):1,actx.currentTime,.3);};
+setInterval(()=>{
+  if(!meter||!normGain||audio.paused)return;
+  const id=queue[qi];if(!id)return;
+  const on=window.mmSettings.autoVol!==false;
+  if(id!==normFor){normFor=id;normTick=0;   // brano nuovo: parte subito col volume ricordato (se c'è)
+    const g=on?normGainFor(NORM[id],!(NORM[id]&&NORM[id].n>25)):1,t=actx.currentTime;
+    normGain.gain.cancelScheduledValues(t);normGain.gain.setValueAtTime(g,t);
+    mmLog('volume automatico '+(on?(20*Math.log10(g)).toFixed(1)+' dB':'spento'));return;}
+  if(!on)return;
+  meter.getFloatTimeDomainData(mbuf);let sq=0;for(let i=0;i<mbuf.length;i++)sq+=mbuf[i]*mbuf[i];
+  const rms=Math.sqrt(sq/mbuf.length);if(rms<.004)return;   // silenzio: non conta
+  const N=NORM[id]||(NORM[id]={e:0,n:0});N.e+=rms*rms;N.n++;
+  if(N.n>3000){N.e/=2;N.n/=2;}
+  normGain.gain.setTargetAtTime(normGainFor(N,N.n<=25),actx.currentTime,1.2);
+  if(++normTick%50===0){try{localStorage.setItem('mm-norm',JSON.stringify(NORM));}catch(e){}}
+},200);
 function ensureAnalyser(){
   try{
     if(!actx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
       actx=new AC();const src=actx.createMediaElementSource(audio);analyser=actx.createAnalyser();
       analyser.fftSize=1024;analyser.smoothingTimeConstant=.3;fbuf=new Uint8Array(analyser.frequencyBinCount);
-      src.connect(analyser);analyser.connect(actx.destination);
+      // brano -> volume automatico -> limitatore -> altoparlante; analizzatori in ascolto prima del volume
+      normGain=actx.createGain();limiter=actx.createDynamicsCompressor();meter=actx.createAnalyser();meter.fftSize=2048;mbuf=new Float32Array(meter.fftSize);
+      src.connect(analyser);src.connect(meter);src.connect(normGain);normGain.connect(limiter);limiter.connect(actx.destination);
+      setLimiter();
       mmLog('contesto audio creato');
       actx.onstatechange=()=>{mmLog('contesto audio -> '+actx.state);if(actx.state!=='running'&&!audio.paused)actx.resume().catch(()=>{});};}
     if(actx.state==='suspended')actx.resume();
