@@ -803,11 +803,30 @@ async function doPlay(src){
   // se dopo 2,5 secondi il tempo è fermo, il file si è "addormentato": lo ricarico
   setTimeout(()=>{mmLog('  controllo dopo 2,5s');if(!audio.paused&&Math.abs(audio.currentTime-t0)<.05&&audio.readyState<3)reloadAndPlay();},2500);
 }
-function reloadAndPlay(){
-  if(playRetry>=2){playRetry=0;toast('Non riesco a far partire questo brano');return;}
-  playRetry++;const t=audio.currentTime||0;mmLog('RICARICO il brano (tentativo '+playRetry+')');loadAndPlay(t,true);
+function reloadAndPlay(at){
+  if(playRetry>=3){playRetry=0;toast('Non riesco a far partire questo brano');return;}
+  playRetry++;const t=at!=null?at:(goodT||audio.currentTime||0);mmLog('RICARICO il brano da '+t.toFixed(1)+'s (tentativo '+playRetry+')');loadAndPlay(t,true);
 }
-audio.addEventListener('playing',()=>{playRetry=0;});
+audio.addEventListener('playing',()=>{setTimeout(()=>{if(!audio.paused)playRetry=0;},4000);});
+// --- guardiano: se il brano si inceppa da solo, lo riprende da dove era ---
+let goodT=0,goodAt=0,seekAt=0,stuckSince=0;
+audio.addEventListener('seeking',()=>{seekAt=Date.now();});
+audio.addEventListener('loadstart',()=>{seekAt=Date.now();});
+audio.addEventListener('timeupdate',()=>{
+  const t=audio.currentTime,now=Date.now();
+  // il tempo torna indietro senza che nessuno abbia spostato la barra: pezzo di file letto male
+  if(!audio.paused&&goodT>3&&t<goodT-3&&now-seekAt>1500&&now-goodAt<4000){mmLog('SALTO strano '+goodT.toFixed(1)+' -> '+t.toFixed(1)+'s');reloadAndPlay(goodT);return;}
+  if(!audio.paused&&t>0){goodT=t;goodAt=now;stuckSince=0;}
+});
+// errore mentre stava suonando (non per una pausa chiesta): ricarico
+audio.addEventListener('error',()=>{if(Date.now()-goodAt<5000&&Date.now()-pauseIntent>800)reloadAndPlay(goodT);});
+// fermo in attesa dei dati per troppo tempo: ricarico
+setInterval(()=>{
+  if(audio.paused||audio.ended||!audio.src){stuckSince=0;return;}
+  if(audio.readyState<3||Date.now()-goodAt>4000){if(!stuckSince)stuckSince=Date.now();
+    else if(Date.now()-stuckSince>5000){stuckSince=0;mmLog('BLOCCATO da 5s -> ricarico');reloadAndPlay(goodT);}}
+  else stuckSince=0;
+},1000);
 ['play','playing','pause','waiting','stalled','suspend','ended','emptied','abort'].forEach(ev=>audio.addEventListener(ev,()=>mmLog('evento '+ev)));
 audio.addEventListener('error',()=>mmLog('evento ERRORE audio codice='+(audio.error?audio.error.code+' '+(audio.error.message||''):'?')));
 document.addEventListener('visibilitychange',()=>mmLog('app '+(document.hidden?'nascosta':'visibile')));
@@ -820,10 +839,11 @@ audio.addEventListener('pause',()=>{
     setTimeout(()=>{if(audio.paused)audio.play().catch(()=>{});},150);
   }
 });
-audio.addEventListener('error',()=>{if(!audio.paused||Date.now()-playStartAt<3000)reloadAndPlay();});
+audio.addEventListener('error',()=>{if(Date.now()-playStartAt<3000&&Date.now()-goodAt>=5000)reloadAndPlay();});
 
 function loadAndPlay(startAt=0,autoplay=true){
   mmLog('CARICO brano qi='+qi+' da '+Math.round(startAt)+'s autoplay='+autoplay);
+  goodT=0;goodAt=0;stuckSince=0;
   if(autoplay)ensureAnalyser();
   const s=songs.find(x=>x.id===queue[qi]); if(!s) return;
   pauseIntent=Date.now();   // cambiare brano non è una pausa "strana"

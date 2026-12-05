@@ -181,14 +181,8 @@ class Library {
                 return new WebResourceResponse(mime, null, 416, "Range Not Satisfiable", headers, null);
             }
 
-            InputStream in = r.openInputStream(file);
+            InputStream in = openAt(r, file, start);
             if (in == null) return null;
-            long toSkip = start;
-            while (toSkip > 0) {
-                long k = in.skip(toSkip);
-                if (k <= 0) break;
-                toSkip -= k;
-            }
             if (partial && size > 0) {
                 long len = end - start + 1;
                 headers.put("Content-Range", "bytes " + start + "-" + end + "/" + size);
@@ -203,6 +197,42 @@ class Library {
             h.put("Access-Control-Allow-Origin", "*");
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h, null);
         }
+    }
+
+    /**
+     * Apre il file già posizionato al byte "start".
+     * Prima usava skip(), che su alcuni telefoni salta meno byte del dovuto senza dirlo:
+     * il lettore riceveva un pezzo sbagliato del brano (tempo che torna indietro, poi errore di lettura).
+     */
+    private static InputStream openAt(ContentResolver r, Uri file, long start) throws IOException {
+        try {
+            android.os.ParcelFileDescriptor pfd = r.openFileDescriptor(file, "r");
+            if (pfd != null) {
+                java.io.FileInputStream fis = new android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd);
+                try {
+                    if (start > 0) fis.getChannel().position(start);
+                    if (start == 0 || fis.getChannel().position() == start) return fis;
+                } catch (Exception e) {
+                    MusicService.nlog("posizionamento non riuscito, salto a mano: " + e.getMessage());
+                }
+                try { fis.close(); } catch (Exception ignored) { }
+            }
+        } catch (Exception e) {
+            MusicService.nlog("descrittore non disponibile: " + e.getMessage());
+        }
+        // ripiego: salta leggendo davvero, così la posizione è sempre esatta
+        InputStream in = r.openInputStream(file);
+        if (in == null) return null;
+        long left = start;
+        byte[] buf = new byte[64 * 1024];
+        while (left > 0) {
+            long k = in.skip(left);
+            if (k > 0) { left -= k; continue; }
+            int n = in.read(buf, 0, (int) Math.min(buf.length, left));
+            if (n < 0) break;
+            left -= n;
+        }
+        return in;
     }
 
     /** Legge al massimo "left" byte (per le richieste di un pezzo di file). */
