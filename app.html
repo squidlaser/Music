@@ -1158,17 +1158,15 @@ let resumeT=0;
 function saveResume(now){
   const t=Date.now();if(!now&&t-resumeT<3000)return;resumeT=t;
   try{if(qi<0||!queue.length){localStorage.removeItem('mm-resume');return;}
-    localStorage.setItem('mm-resume',JSON.stringify({q:queue,i:qi,t:Math.floor(audio.currentTime||0)}));}catch(e){}
+    localStorage.setItem('mm-resume',JSON.stringify({q:queue,i:qi}));/* solo la coda e il brano, non più il punto */}catch(e){}
 }
-audio.addEventListener('timeupdate',()=>saveResume(false));
-audio.addEventListener('pause',()=>saveResume(true));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveResume(true);});
 addEventListener('pagehide',()=>saveResume(true));
 function restoreResume(){
   try{const r=JSON.parse(localStorage.getItem('mm-resume')||'null');if(!r||!r.q)return;
     const ids=new Set(songs.map(s=>s.id)),q=r.q.filter(id=>ids.has(id));if(!q.length)return;
     const cur=r.q[r.i];queue=q;qi=Math.max(0,q.indexOf(cur));
-    loadAndPlay(cur===queue[qi]?r.t:0,false);       // pronto, ma in pausa: premi ▶ per continuare
+    loadAndPlay(0,false);       // pronto dall'inizio, in pausa: premi ▶ per ascoltare
   }catch(e){}
 }
 function loadSettings(){try{const s=JSON.parse(localStorage.getItem('mm-settings')||'{}');shuffle=!!s.shuffle;repeat=s.repeat||'off';}catch(e){}
