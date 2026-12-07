@@ -842,11 +842,11 @@ async function doPlay(src){
 }
 function reloadAndPlay(at){
   if(playRetry>=3){playRetry=0;toast('Non riesco a far partire questo brano');return;}
-  playRetry++;const t=at!=null?at:(goodT||audio.currentTime||0);mmLog('RICARICO il brano da '+t.toFixed(1)+'s (tentativo '+playRetry+')');loadAndPlay(t,true);
+  playRetry++;const t=at>0?at:(goodT||reloadAt||0);mmLog('RICARICO il brano da '+t.toFixed(1)+'s (tentativo '+playRetry+')');loadAndPlay(t,true);
 }
 audio.addEventListener('playing',()=>{setTimeout(()=>{if(!audio.paused)playRetry=0;},4000);});
 // --- guardiano: se il brano si inceppa da solo, lo riprende da dove era ---
-let goodT=0,goodAt=0,seekAt=0,stuckSince=0;
+let goodT=0,goodAt=0,seekAt=0,stuckSince=0,reloadAt=0,loadTok=0;
 audio.addEventListener('seeking',()=>{seekAt=Date.now();});
 audio.addEventListener('loadstart',()=>{seekAt=Date.now();});
 audio.addEventListener('timeupdate',()=>{
@@ -856,7 +856,8 @@ audio.addEventListener('timeupdate',()=>{
   if(!audio.paused&&t>0){goodT=t;goodAt=now;stuckSince=0;}
 });
 // errore mentre stava suonando (non per una pausa chiesta): ricarico
-audio.addEventListener('error',()=>{if(Date.now()-goodAt<5000&&Date.now()-pauseIntent>800)reloadAndPlay(goodT);});
+audio.addEventListener('error',()=>{if(!audio.error)return;   // errore vero mentre suonava o stava partendo
+  if((Date.now()-goodAt<5000||Date.now()-playStartAt<3000)&&Date.now()-pauseIntent>800)reloadAndPlay(goodT||reloadAt);});
 // fermo in attesa dei dati per troppo tempo: ricarico
 setInterval(()=>{
   if(audio.paused||audio.ended||!audio.src){stuckSince=0;return;}
@@ -876,20 +877,39 @@ audio.addEventListener('pause',()=>{
     setTimeout(()=>{if(audio.paused)audio.play().catch(()=>{});},150);
   }
 });
-audio.addEventListener('error',()=>{if(Date.now()-playStartAt<3000&&Date.now()-goodAt>=5000)reloadAndPlay();});
 
+/* I brani delle cartelle vengono letti tutti d'un fiato e suonati dalla memoria:
+   così il lettore non chiede più pezzi sparsi del file (era lì che si inceppava). Per file enormi resta lo streaming. */
+async function wholeFile(src){
+  try{
+    const ac=new AbortController(),r=await fetch(musicURL(src),{signal:ac.signal});
+    if(!r.ok){mmLog('lettura brano: risposta '+r.status);return null;}
+    const len=+(r.headers.get('content-length')||0);
+    if(len>80e6){ac.abort();mmLog('brano grande ('+Math.round(len/1e6)+' MB): uso lo streaming');return null;}
+    const b=await r.blob();
+    if(len&&b.size!==len){mmLog('lettura incompleta '+b.size+'/'+len);return null;}
+    mmLog('brano in memoria '+(b.size/1e6).toFixed(1)+' MB');
+    return URL.createObjectURL(b.type?b:new Blob([b],{type:'audio/mpeg'}));
+  }catch(e){mmLog('lettura intera non riuscita: '+e.message);return null;}
+}
 function loadAndPlay(startAt=0,autoplay=true){
   mmLog('CARICO brano qi='+qi+' da '+Math.round(startAt)+'s autoplay='+autoplay);
-  goodT=0;goodAt=0;stuckSince=0;
+  goodT=0;goodAt=0;stuckSince=0;reloadAt=startAt;const tok=++loadTok;
   if(autoplay)ensureAnalyser();
   const s=songs.find(x=>x.id===queue[qi]); if(!s) return;
   pauseIntent=Date.now();   // cambiare brano non è una pausa "strana"
-  if(currentUrl) URL.revokeObjectURL(currentUrl);
-  if(s.src&&!s.blob){currentUrl=null;audio.src=musicURL(s.src);}
-  else{currentUrl=URL.createObjectURL(s.blob);audio.src=currentUrl;}
+  if(currentUrl){URL.revokeObjectURL(currentUrl);currentUrl=null;}
   countedFor=null;
-  if(startAt>0){const go=()=>{try{audio.currentTime=Math.min(startAt,(audio.duration||startAt+1)-1);}catch(e){}audio.removeEventListener('loadedmetadata',go);};audio.addEventListener('loadedmetadata',go);}
-  if(autoplay){playStartAt=Date.now();try{if(actx&&actx.state!=='running')actx.resume();}catch(e){}audio.play().catch(()=>{});}
+  const begin=url=>{
+    if(tok!==loadTok){if(url&&url.startsWith('blob:'))URL.revokeObjectURL(url);return;}   // nel frattempo è stato scelto un altro brano
+    if(url.startsWith('blob:'))currentUrl=url;
+    audio.src=url;
+    if(startAt>0){const go=()=>{audio.removeEventListener('loadedmetadata',go);if(tok!==loadTok)return;
+      try{audio.currentTime=Math.min(startAt,(audio.duration||startAt+1)-1);}catch(e){}};audio.addEventListener('loadedmetadata',go);}
+    if(autoplay){playStartAt=Date.now();try{if(actx&&actx.state!=='running')actx.resume();}catch(e){}audio.play().catch(()=>{});}
+  };
+  if(s.src&&!s.blob){if(autoplay)playStartAt=Date.now();if(!audio.paused)audio.pause();wholeFile(s.src).then(u=>begin(u||musicURL(s.src)));}
+  else begin(URL.createObjectURL(s.blob));
   updatePlayerInfo(); markPlaying(); saveResume(true); androidCover(s);
 }
 function stopAll(){doPause();audio.removeAttribute('src');queue=[];qi=-1;$('player').classList.add('hidden');saveResume(true);androidSync();}
