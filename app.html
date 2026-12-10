@@ -105,7 +105,21 @@
   .ic.big svg{width:28px;height:28px}
 
   /* sheets */
-  .shade{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;z-index:45}
+  .picker{position:fixed;inset:0;z-index:44;background:rgba(6,25,46,.98);display:none;flex-direction:column}
+.picker.on{display:flex}
+.pk-top{display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 12px 8px}
+.pk-back{background:var(--panel2);padding:9px 14px;border-radius:999px;font-weight:600;font-size:15px;flex:none}
+.pk-top h3{margin:0;font-size:17px;flex:1}
+.pk-list{flex:1;overflow-y:auto;padding:4px 12px 12px}
+.pk-row{display:flex;align-items:center;gap:12px;padding:10px 8px;border-radius:12px;margin-bottom:4px;background:rgba(4,18,36,.45)}
+.pk-row .ck{width:26px;height:26px;border-radius:50%;border:2px solid var(--muted);flex:none;display:grid;place-items:center;font-size:15px;color:#fff}
+.pk-row.sel .ck{background:var(--accent);border-color:var(--accent)}
+.pk-row.has{opacity:.45}
+.pk-row .info{flex:1;min-width:0}
+.pk-bot{display:flex;gap:10px;padding:10px 12px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.pk-bot .pill{flex:1;padding:12px 10px;font-size:15px}
+.pk-bot .pill:disabled{opacity:.4}
+.shade{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;z-index:45}
   .shade.on{display:flex}
   .sheet{background:rgba(8,26,48,.98);width:100%;border-radius:20px 20px 0 0;padding:16px 14px 26px;max-height:80vh;overflow-y:auto}
   .sheet h3{margin:4px 6px 12px;font-size:17px}
@@ -212,6 +226,7 @@
   <h4 id="npQh">Prossimi</h4>
   <div id="npQueue"></div>
 </div></div>
+<div class="picker" id="picker"></div>
 <div class="shade" id="shade"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 <div class="dj" id="dj">
@@ -702,15 +717,73 @@ function addMenu(){
   const fs=linkedFolders();
   openSheet(`<h3>Aggiungi musica</h3>
     <button class="opt" data-a="folder">📁  Aggiungi una cartella <span class="sub" style="margin-left:auto">consigliato</span></button>
-    <button class="opt" data-a="files">🎵  Scegli singoli brani (vengono copiati)</button>
+    ${ANDR.listAudio?'<button class="opt" data-a="phone">🎵  Scegli brani dal telefono</button>':''}
+    <button class="opt" data-a="files">☁️  Da Drive o altre app <span class="sub" style="margin-left:auto">vengono copiati</span></button>
     ${fs.length?`<h3 style="margin-top:14px">Cartelle collegate</h3>`+fs.map((f,i)=>`<div class="opt" style="cursor:default">📂  <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(f.name)}</span><button class="mini more" data-rm="${i}" aria-label="Scollega">✕</button></div>`).join('')+
       `<button class="opt" data-a="scan">🔄  Cerca brani nuovi adesso</button>`:''}
     <p class="sub" style="white-space:normal;margin:8px 6px 0">Con le cartelle i brani non vengono copiati: non occupano spazio due volte e i nuovi file compaiono da soli.</p>`);
   $('sheet').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;closeSheet();
-    if(a==='folder')ANDR.pickFolder();else if(a==='files')$('fileIn').click();else syncFolders(false);});
+    if(a==='folder')ANDR.pickFolder();else if(a==='files')$('fileIn').click();else if(a==='phone')audioPicker();else syncFolders(false);});
   $('sheet').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const f=fs[+b.dataset.rm];
     confirmBox(`Scollegare “${esc(f.name)}”?`,'I suoi brani spariscono dall\'app (non dal telefono) e dalle playlist.',async()=>{
       ANDR.removeFolder(f.uri);for(const s of [...songs])if(s.src&&s.folder===f.name)await removeSong(s.id,true);render();toast('Cartella scollegata');});});
+}
+
+/* ---------- Selettore brani dentro l'app (con il suo tasto Indietro) ---------- */
+let pkItems=[],pkSel=new Set(),pkQ='';
+const pkOpen=()=>$('picker').classList.contains('on');
+function pkClose(){$('picker').classList.remove('on');$('picker').innerHTML='';pkItems=[];pkSel.clear();}
+window.mmAudioPerm=(ok,blocked)=>{
+  if(ok){audioPicker();return;}
+  if(blocked)confirmBox('Permesso negato','Android non lo chiede più. Apri le impostazioni dell\'app → Autorizzazioni → Musica e audio → Consenti.',()=>ANDR.openAppSettings(),'Apri impostazioni');
+  else toast('Senza permesso non vedo i brani del telefono');
+};
+function audioPicker(){
+  if(!ANDR||!ANDR.listAudio){$('fileIn').click();return;}
+  if(!ANDR.hasAudioPerm()){
+    confirmBox('Vedere i brani del telefono?','Android ti chiederà il permesso “Musica e audio”: serve solo per mostrarti l\'elenco dei brani. Niente viene copiato o inviato.',()=>ANDR.askAudioPerm(),'Continua');return;}
+  pkSel.clear();pkQ='';
+  $('picker').innerHTML=`<div class="pk-top"><button class="pk-back" id="pkBack">← Indietro</button><h3>Brani del telefono</h3></div>
+    <div style="padding:0 12px"><input class="field" id="pkSearch" placeholder="Cerca un brano, un artista o una cartella" style="margin-bottom:6px"></div>
+    <div class="pk-list" id="pkList"><p class="sub" style="margin:10px 6px">Cerco i brani…</p></div>
+    <div class="pk-bot"><button class="pill" id="pkDrive">☁️ Drive / altre app</button><button class="pill accent" id="pkAdd" disabled>Aggiungi</button></div>`;
+  $('picker').classList.add('on');
+  $('pkBack').onclick=pkClose;
+  $('pkDrive').onclick=()=>{pkClose();$('fileIn').click();};
+  $('pkSearch').oninput=e=>{pkQ=e.target.value.toLowerCase().trim();pkRender();};
+  $('pkAdd').onclick=pkAdd;
+  $('pkList').onclick=e=>{const r=e.target.closest('[data-k]');if(!r||r.classList.contains('has'))return;const k=r.dataset.k;
+    pkSel.has(k)?pkSel.delete(k):pkSel.add(k);r.classList.toggle('sel',pkSel.has(k));r.querySelector('.ck').textContent=pkSel.has(k)?'✓':'';pkCount();};
+  ANDR.listAudio();
+}
+window.mmAudioList=()=>{
+  if(!pkOpen())return;
+  try{pkItems=JSON.parse(ANDR.audioResult());}catch(e){pkItems=[];}
+  for(const it of pkItems){if(!it.artist||/unknown/i.test(it.artist)){const n=parseName(it.name);if(n.artist){it.artist=n.artist;it.title=n.title;}else if(!it.title)it.title=n.title;}
+    if(!it.title)it.title=parseName(it.name).title;}
+  pkRender();
+};
+const pkHas=it=>songs.some(s=>s.id===it.id||(s.fileName&&s.fileName===it.name&&Math.abs((s.duration||0)-it.dur/1000)<2));
+function pkRender(){
+  const L=$('pkList');if(!L)return;
+  const list=pkQ?pkItems.filter(it=>(it.title+' '+it.artist+' '+it.name+' '+it.path).toLowerCase().includes(pkQ)):pkItems;
+  if(!pkItems.length){L.innerHTML='<p class="sub" style="margin:10px 6px;white-space:normal">Non ho trovato brani sul telefono. Se sono su Drive usa il tasto ☁️ qui sotto.</p>';return;}
+  L.innerHTML=list.slice(0,600).map(it=>{const has=pkHas(it),sel=pkSel.has(it.id);
+    return `<div class="pk-row${has?' has':''}${sel?' sel':''}" data-k="${esc(it.id)}"><div class="ck">${sel?'✓':''}</div>
+      <div class="info"><div class="title">${esc(it.title)}</div><div class="sub">${has?'già nell\'app · ':''}${esc(it.artist||'Artista sconosciuto')} · ${fmt(it.dur/1000)}${it.path?' · '+esc(it.path.replace(/\/$/,'')):''}</div></div></div>`;}).join('')
+    +(list.length>600?'<p class="sub" style="margin:10px 6px">…usa la ricerca per vedere gli altri</p>':'')
+    +(!list.length?'<p class="sub" style="margin:10px 6px">Nessun brano con questo nome</p>':'');
+  pkCount();
+}
+function pkCount(){const b=$('pkAdd');if(!b)return;b.disabled=!pkSel.size;b.textContent=pkSel.size?'Aggiungi ('+pkSel.size+')':'Aggiungi';}
+async function pkAdd(){
+  const pick=pkItems.filter(it=>pkSel.has(it.id)&&!pkHas(it));let n=0;
+  for(const it of pick){
+    HIDDEN.delete(it.id);
+    const s={id:it.id,title:it.title,artist:it.artist||'',duration:(it.dur||0)/1000,added:Date.now(),src:it.uri,folder:'',type:it.mime,fileName:it.name};
+    try{await store.put('songs',s);songs.push(s);n++;}catch(e){}
+  }
+  saveHidden();pkClose();render();toast(n===1?'1 brano aggiunto':n+' brani aggiunti');fillDetails();
 }
 
 /* ---------- Preferiti e ascolti ---------- */
@@ -757,7 +830,7 @@ let listMini=true;try{listMini=localStorage.getItem('mm-list-mini')!=='0';}catch
 $('listTgl').onclick=()=>{listMini=!listMini;try{localStorage.setItem('mm-list-mini',listMini?'1':'0');}catch(e){}render();};
 // doppio tap verso il centro dello schermo (non su tasti, brani o finestre): stringe/allarga l'elenco come » / «
 {let t0=null,last=null;
-  const NO='button,input,textarea,select,label,a,.row,.qrow,.sheet,header,.tabs,.player,.search,[data-a],[data-i]';
+  const NO='button,input,textarea,select,label,a,.row,.qrow,.sheet,.picker,header,.tabs,.player,.search,[data-a],[data-i]';
   document.addEventListener('pointerdown',e=>{t0={x:e.clientX,y:e.clientY,t:Date.now()};},{passive:true});
   document.addEventListener('pointerup',e=>{
     const d=t0;t0=null;if(!d)return;
@@ -1258,6 +1331,7 @@ function restoreBackup(text){
 /* ---------- Tasto Indietro di Android ---------- */
 window.mmBack=()=>{
   if($('shade').classList.contains('on')){closeSheet();return true;}
+  if(pkOpen()){pkClose();return true;}
   if(npOpen){npHide();return true;}
   if(window.djMode){djExit();return true;}
   if(view.playlist){view.playlist=null;render();return true;}

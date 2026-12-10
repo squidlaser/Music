@@ -44,6 +44,8 @@ public class MainActivity extends Activity {
     private static final int PICK_FOLDER = 2;
     private static final int SAVE_BACKUP = 3;
     private static final int OPEN_BACKUP = 4;
+    private static final int REQ_AUDIO = 6;
+    private volatile String audioJson = "[]";
     private volatile String scanJson = "[]";
     private String backupOut = null, backupIn = null;
 
@@ -194,6 +196,15 @@ public class MainActivity extends Activity {
         fileCallback = null;
     }
 
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode != REQ_AUDIO) return;
+        boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        boolean blocked = !ok && permissions.length > 0 && !shouldShowRequestPermissionRationale(permissions[0]);
+        js("window.mmAudioPerm&&mmAudioPerm(" + ok + "," + blocked + ")");
+    }
+
     // tasto Indietro: l'app va in secondo piano invece di chiudersi, così la musica continua
     @Override
     protected void onStop() { MusicService.nlog("app in secondo piano / schermo spento"); super.onStop(); }
@@ -328,6 +339,38 @@ public class MainActivity extends Activity {
 
         // copertine e nomi da internet: scarica solo da iTunes e Deezer, in sottofondo;
         // alla fine la pagina riceve mmNet(id, ok, tipo, dati in base64)
+        // ---------- selettore brani dentro l'app ----------
+        @JavascriptInterface
+        public boolean hasAudioPerm() {
+            String p = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_AUDIO : Manifest.permission.READ_EXTERNAL_STORAGE;
+            return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
+        }
+
+        @JavascriptInterface
+        public void askAudioPerm() {
+            String p = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_AUDIO : Manifest.permission.READ_EXTERNAL_STORAGE;
+            runOnUiThread(() -> requestPermissions(new String[]{p}, REQ_AUDIO));
+        }
+
+        @JavascriptInterface
+        public void openAppSettings() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
+                catch (Exception ignored) { }
+            });
+        }
+
+        @JavascriptInterface
+        public void listAudio() {
+            new Thread(() -> {
+                audioJson = Library.listAudio(MainActivity.this);
+                js("window.mmAudioList&&mmAudioList()");
+            }).start();
+        }
+
+        @JavascriptInterface
+        public String audioResult() { return audioJson; }
+
         @JavascriptInterface
         public void netGet(final String id, final String url) {
             final String sid = id == null ? "" : id.replaceAll("[^A-Za-z0-9]", "");

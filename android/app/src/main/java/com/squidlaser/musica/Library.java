@@ -130,6 +130,42 @@ class Library {
         return false;
     }
 
+    // ---------- tutti i brani del telefono (per il selettore dentro l'app) ----------
+    static String listAudio(Context c) {
+        JSONArray out = new JSONArray();
+        Uri coll = android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+        boolean q = android.os.Build.VERSION.SDK_INT >= 29;
+        String pathCol = q ? android.provider.MediaStore.Audio.Media.RELATIVE_PATH : android.provider.MediaStore.Audio.Media.DATA;
+        String[] proj = {android.provider.MediaStore.Audio.Media._ID, android.provider.MediaStore.Audio.Media.DISPLAY_NAME,
+                android.provider.MediaStore.Audio.Media.TITLE, android.provider.MediaStore.Audio.Media.ARTIST,
+                android.provider.MediaStore.Audio.Media.DURATION, android.provider.MediaStore.Audio.Media.MIME_TYPE, pathCol};
+        String sel = android.provider.MediaStore.Audio.Media.IS_MUSIC + " != 0";
+        try (Cursor cur = c.getContentResolver().query(coll, proj, sel, null, android.provider.MediaStore.Audio.Media.DATE_ADDED + " DESC")) {
+            if (cur != null) while (cur.moveToNext()) {
+                long id = cur.getLong(0);
+                String path = cur.getString(6);
+                if (!q && path != null) {   // vecchi Android: tiene solo la cartella
+                    int k = path.lastIndexOf('/');
+                    path = k > 0 ? path.substring(0, k) : "";
+                    path = path.replaceFirst("^/storage/emulated/0/?", "");
+                }
+                JSONObject o = new JSONObject();
+                o.put("id", "m:" + id);
+                o.put("uri", android.content.ContentUris.withAppendedId(coll, id).toString());
+                o.put("name", cur.getString(1) == null ? "" : cur.getString(1));
+                o.put("title", cur.getString(2) == null ? "" : cur.getString(2));
+                o.put("artist", cur.getString(3) == null ? "" : cur.getString(3));
+                o.put("dur", cur.getLong(4));
+                o.put("mime", cur.getString(5) == null ? "audio/mpeg" : cur.getString(5));
+                o.put("path", path == null ? "" : path);
+                out.put(o);
+            }
+        } catch (Exception e) {
+            MusicService.nlog("elenco brani del telefono: " + e.getMessage());
+        }
+        return out.toString();
+    }
+
     // ---------- passa un file alla pagina (con salti avanti/indietro) ----------
     static WebResourceResponse serve(Context c, Uri req, Map<String, String> reqHeaders) {
         String u = req.getQueryParameter("u");
