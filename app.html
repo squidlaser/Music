@@ -314,7 +314,7 @@ $('fileIn').onchange=async e=>{
   }
   if(view.playlist){const p=playlists.find(x=>x.id===view.playlist);}
   toast(n===1?'1 brano aggiunto':n+' brani aggiunti');
-  render();
+  render();sweepOnline();
 };
 function getDuration(file){
   if(file&&file.src&&!file.blob)return new Promise(res=>{const a=new Audio();a.preload='metadata';let done=false;const fin=v=>{if(done)return;done=true;a.removeAttribute('src');try{a.load();}catch(e){}res(v);};
@@ -384,6 +384,10 @@ function openSettings(){
     <div class="set-row"><label>Volume automatico</label>
       <div class="seg" id="sVol"><button data-v="1" class="${S.autoVol!==false?'on':''}">Sì</button><button data-v="0" class="${S.autoVol===false?'on':''}">No</button></div>
       <div class="hint">Porta tutti i brani allo stesso volume: abbassa quelli troppo forti e alza un po’ quelli bassi.</div></div>
+    <div class="set-row"><label>Copertine e nomi da internet</label>
+      <div class="seg" id="sNet"><button data-v="1" class="${S.netCovers!==false?'on':''}">Sì</button><button data-v="0" class="${S.netCovers===false?'on':''}">No</button></div>
+      <div class="hint">Ai brani senza copertina la cerca da sola su iTunes e Deezer e mette titolo e artista ufficiali (se non li hai cambiati tu). Serve internet.</div>
+      <button class="opt" id="sNetGo" style="padding:10px 8px;font-size:15px;margin-top:6px">🌐  Cerca adesso le copertine mancanti</button></div>
     ${HAS_FOLDERS?`<div class="set-row"><label>Backup</label><div class="seg"><button id="sBk">💾 Salva backup</button><button id="sRs">📂 Ripristina</button></div>
       <div class="hint">Salva playlist, preferiti, copertine e impostazioni in un file (per esempio in Download).</div></div>`:''}
     <button class="opt" id="sDiag" style="padding:10px 8px;font-size:15px">🩺  Diagnostica (se qualcosa non va)</button>
@@ -395,10 +399,13 @@ function openSettings(){
     const s=songs.find(x=>x.id===queue[qi]);if(s)updateCoverBg(s);});
   $('sVol').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.autoVol=b.dataset.v==='1';saveSettingsMM();
     $('sVol').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(window.mmAutoVol)window.mmAutoVol();});
-  $('sReset').onclick=()=>{S.blur=1.5;S.spk=1;S.res='mid';S.autoVol=true;saveSettingsMM();if(window.mmAutoVol)window.mmAutoVol();if(window.mmRelayout)window.mmRelayout();
+  $('sReset').onclick=()=>{S.blur=1.5;S.spk=1;S.res='mid';S.autoVol=true;S.netCovers=true;saveSettingsMM();if(window.mmAutoVol)window.mmAutoVol();if(window.mmRelayout)window.mmRelayout();
     const s=songs.find(x=>x.id===queue[qi]);if(s)updateCoverBg(s);openSettings();};
   $('sOk').onclick=closeSheet;
   $('sDiag').onclick=openDiag;
+  $('sNet').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.netCovers=b.dataset.v==='1';saveSettingsMM();
+    $('sNet').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(S.netCovers)sweepOnline();});
+  $('sNetGo').onclick=()=>{closeSheet();for(const x of songs)if(!x.cover&&x.coverChecked)x.netChecked=false;toast('Cerco le copertine…');runOnline(true);};
   if($('sBk')){$('sBk').onclick=async()=>{closeSheet();ANDR.saveBackup(await makeBackup());};$('sRs').onclick=()=>{closeSheet();ANDR.openBackup();};}
 }
 $('setBtn').onclick=openSettings;
@@ -462,6 +469,7 @@ async function autoCover(s){
   s.coverChecked=true;
   try{const cv=await id3Cover(await headBlob(s));if(cv){s.cover=await shrinkImage(cv);render();if(queue[qi]===s.id)updatePlayerInfo();}}catch(e){}
   try{await store.put('songs',s);}catch(e){}
+  if(!s.cover)sweepOnline();
 }
 async function id3Cover(file){
   // legge la copertina salvata dentro i file MP3 (tag ID3)
@@ -484,6 +492,100 @@ async function id3Cover(file){
     i+=fs;
   }
   return null;
+}
+
+/* ---------- Copertine e nomi da internet (iTunes e Deezer: gratis, senza account) ---------- */
+const NETCB={};let netSeq=0;
+window.mmNet=(id,ok,mime,b64)=>{const cb=NETCB[id];if(!cb)return;delete NETCB[id];
+  if(!ok)return cb.rej(new Error(b64||'rete'));
+  try{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);cb.res(new Blob([u],{type:mime||'application/octet-stream'}));}catch(e){cb.rej(e);}};
+const NATIVE_NET=()=>!!(window.AndroidApp&&window.AndroidApp.netGet);
+function netBlob(url){
+  // sul telefono scarica Android (niente blocchi del browser); sul computer il browser
+  if(NATIVE_NET())return new Promise((res,rej)=>{const id='n'+(++netSeq);NETCB[id]={res,rej};
+    setTimeout(()=>{if(NETCB[id]){delete NETCB[id];rej(new Error('tempo scaduto'));}},20000);window.AndroidApp.netGet(id,url);});
+  return fetch(url).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.blob();})
+    .catch(()=>fetch('https://wsrv.nl/?url='+encodeURIComponent(url)).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.blob();}));
+}
+function jsonp(url){return new Promise((res,rej)=>{const cb='mmJ'+Date.now()+(++netSeq),sc=document.createElement('script');
+  const end=()=>{delete window[cb];sc.remove();};window[cb]=d=>{end();res(d);};sc.onerror=()=>{end();rej(new Error('rete'));};
+  setTimeout(()=>{if(window[cb]){end();rej(new Error('tempo scaduto'));}},15000);
+  sc.src=url+(url.includes('?')?'&':'?')+'callback='+cb;document.head.appendChild(sc);});}
+async function netJSON(url,jsonpUrl){
+  if(NATIVE_NET())return JSON.parse(await (await netBlob(url)).text());
+  try{const r=await fetch(url);if(r.ok)return await r.json();}catch(e){}
+  return await jsonp(jsonpUrl||url);
+}
+// toglie dai nomi dei file le parti inutili: (Official Video), [id di YouTube], lyrics, feat…
+const JUNK=/\b(official\s*(music\s*)?(video|audio|visualizer)|music video|lyric video|lyrics?|testo|videoclip|video ufficiale|audio ufficiale|visualizer|hd|hq|4k|remaster(ed)?)\b/gi;
+function cleanQ(t){return String(t||'').replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/g,' ').replace(JUNK,' ').replace(/\s(ft|feat|featuring)\.?\s[^-]*/gi,' ').replace(/[|"“”]/g,' ').replace(/\s+-\s*$/,'').replace(/\s+/g,' ').trim();}
+const normT=t=>cleanQ(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+function simil(a,b){a=normT(a);b=normT(b);if(!a||!b)return 0;if(a===b)return 1;if(a.includes(b)||b.includes(a))return .85;
+  const A=new Set(a.split(' ')),B=new Set(b.split(' '));let n=0;for(const w of A)if(B.has(w))n++;return n/Math.max(A.size,B.size);}
+async function searchOnline(title,artist){
+  const q=cleanQ((artist?cleanQ(artist)+' ':'')+cleanQ(title));const out=[];let fails=0;if(!q)return out;
+  const e=encodeURIComponent(q);
+  await Promise.all([
+    netJSON('https://itunes.apple.com/search?media=music&entity=song&country=IT&limit=8&term='+e).then(d=>{for(const r of (d.results||[]))if(r.artworkUrl100&&r.trackName)
+      out.push({src:'iTunes',title:r.trackName,artist:r.artistName||'',album:r.collectionName||'',thumb:r.artworkUrl100,img:r.artworkUrl100.replace(/\/\d+x\d+bb\./,'/600x600bb.')});})
+      .catch(er=>{fails++;mmLog('iTunes: '+er.message);}),
+    netJSON('https://api.deezer.com/search?limit=8&q='+e,'https://api.deezer.com/search?limit=8&output=jsonp&q='+e).then(d=>{for(const r of (d.data||[]))if(r.album&&r.album.cover_medium&&r.title)
+      out.push({src:'Deezer',title:r.title,artist:r.artist?r.artist.name:'',album:r.album.title||'',thumb:r.album.cover_medium,img:r.album.cover_xl||r.album.cover_big||r.album.cover_medium});})
+      .catch(er=>{fails++;mmLog('Deezer: '+er.message);})]);
+  for(const r of out)r.score=artist?simil(r.title,title)*.6+simil(r.artist,artist)*.4:simil(r.artist+' '+r.title,title);
+  out.sort((a,b)=>b.score-a.score||(a.src==='iTunes'?-1:1));
+  const seen=new Set(),res=out.filter(r=>{const k=normT(r.title)+'|'+normT(r.artist);if(seen.has(k))return false;seen.add(k);return true;}).slice(0,12);
+  res.offline=fails===2;return res;
+}
+async function applyOnline(s,r,names){
+  let b;try{b=await netBlob(r.img);}catch(e){b=await netBlob(r.thumb);}
+  s.cover=await shrinkImage(b);s.coverChecked=true;s.netChecked=true;dropCoverCache(s.id);
+  if(names&&r.title){s.title=r.title;if(r.artist)s.artist=r.artist;}
+  await store.put('songs',s);render();
+  if(queue[qi]===s.id){updatePlayerInfo();androidCover(s);if(npOpen)npRender();}
+}
+function onlineMenu(s){
+  openSheet(`<h3>🌐 Cerca online</h3>
+    <div style="display:flex;gap:8px;align-items:center"><input class="field" id="oq" style="flex:1;margin:0" value="${esc((s.artist?s.artist+' - ':'')+cleanQ(s.title))}" placeholder="Artista - titolo"><button class="pill accent" id="ogo">Cerca</button></div>
+    <label class="sub" style="display:flex;gap:8px;align-items:center;margin:10px 6px;white-space:normal"><input type="checkbox" id="onames" checked> Metti anche titolo e artista ufficiali</label>
+    <div id="ores"></div>`);
+  let tok=0;
+  const go=async()=>{const my=++tok,v=$('oq').value.trim();if(!v)return;
+    const m=v.split(' - '),[a,t]=m.length>=2?[m[0],m.slice(1).join(' - ')]:['',v];
+    $('ores').innerHTML='<p class="sub" style="margin:6px">Cerco…</p>';
+    const res=await searchOnline(t,a);if(my!==tok||!$('ores'))return;
+    if(!res.length){$('ores').innerHTML=`<p class="sub" style="margin:6px;white-space:normal">${res.offline?'Niente internet: riprova quando sei connesso.':'Nessun risultato. Prova a scrivere meglio titolo o artista.'}</p>`;return;}
+    $('ores').innerHTML=res.map((r,i)=>`<div class="row" data-i="${i}" style="cursor:pointer"><div class="cover"><img src="${esc(r.thumb)}" alt="" loading="lazy"></div>
+      <div class="info"><div class="title">${esc(r.title)}</div><div class="sub">${esc(r.artist)}${r.album?' · '+esc(r.album):''} · ${r.src}</div></div></div>`).join('');
+    $('ores').querySelectorAll('[data-i]').forEach(el=>el.onclick=async()=>{
+      const r=res[+el.dataset.i],names=$('onames').checked;closeSheet();toast('Scarico la copertina…');
+      try{await applyOnline(s,r,names);if(names)s.nameEdited=true,await store.put('songs',s);toast(names?'Copertina e nomi aggiornati':'Copertina aggiornata');}
+      catch(e){mmLog('copertina online: '+e.message);toast('Non riesco a scaricare la copertina');}});
+  };
+  $('ogo').onclick=go;$('oq').onkeydown=e=>{if(e.key==='Enter')go();};go();
+}
+// brani senza copertina: la cerca online da sola, uno alla volta e con calma
+let netBusy=false;
+function sweepOnline(){if(window.mmSettings.netCovers===false||netBusy)return;
+  if(songs.some(s=>!s.cover&&s.coverChecked&&!s.netChecked))runOnline(false);}
+async function runOnline(manual){
+  if(netBusy)return;netBusy=true;let found=0,tried=0;
+  try{
+    while(true){
+      const s=songs.find(x=>!x.cover&&x.coverChecked&&!x.netChecked);if(!s)break;
+      if(!manual&&window.mmSettings.netCovers===false)break;
+      const res=await searchOnline(s.title,s.artist);
+      if(res.offline){mmLog('copertine online: niente internet');if(manual)toast('Niente internet: riprova quando sei connesso');break;}
+      s.netChecked=true;tried++;const r=res[0];
+      try{if(r&&r.score>=.7){await applyOnline(s,r,!s.nameEdited&&r.score>=.75);found++;}else await store.put('songs',s);}
+      catch(e){mmLog('copertina online: '+e.message);try{await store.put('songs',s);}catch(_){}}
+      if(manual)toast('Copertine: '+found+' trovate su '+tried+'…');
+      await new Promise(r=>setTimeout(r,1500));
+    }
+  }finally{netBusy=false;}
+  if(manual&&tried)setTimeout(()=>toast(found?(found===1?'1 copertina trovata':found+' copertine trovate'):'Nessuna copertina trovata'),1900);
+  else if(manual&&!tried&&!songs.some(x=>!x.cover&&!x.netChecked))toast('Tutti i brani hanno già una copertina (o sono già stati cercati)');
+  if(found)mmLog('copertine online: '+found+'/'+tried);
 }
 
 /* ---------- Cartelle del telefono (solo nell'app Android) ---------- */
@@ -545,6 +647,7 @@ async function fillDetails(){
     await new Promise(r=>setTimeout(r,audio.paused?40:250));
   }
   filling=false;if(n)render();
+  sweepOnline();
 }
 async function headBlob(s){
   if(s.blob)return s.blob;
@@ -702,6 +805,7 @@ function songMenu(id){
     <button class="opt" data-a="addpl">➕  Aggiungi a playlist</button>
     <button class="opt" data-a="cover">🖼  ${s.cover?'Cambia copertina':'Scegli copertina'}</button>
     ${s.cover?'<button class="opt" data-a="nocover">🚫  Togli copertina</button>':''}
+    <button class="opt" data-a="online">🌐  Cerca copertina e nomi online</button>
     <button class="opt" data-a="edit">✏️  Modifica titolo e artista</button>
     ${inPl?'<button class="opt" data-a="up">⬆️  Sposta su</button><button class="opt" data-a="down">⬇️  Sposta giù</button><button class="opt danger" data-a="rmpl">➖  Togli dalla playlist</button>':''}
     <button class="opt danger" data-a="del">🗑  ${s.src?'Togli dall\'app':'Elimina brano'}</button>`);
@@ -711,8 +815,9 @@ function songMenu(id){
     if(a==='fav'){closeSheet();toggleFav(id);}
     if(a==='addpl') pickPlaylist(id);
     if(a==='edit') editSong(s);
+    if(a==='online') onlineMenu(s);
     if(a==='cover'){closeSheet();pickCover(s);}
-    if(a==='nocover'){closeSheet();s.cover=null;s.coverChecked=true;dropCoverCache(s.id);await store.put('songs',s);render();if(queue[qi]===s.id)updatePlayerInfo();toast('Copertina tolta');}
+    if(a==='nocover'){closeSheet();s.cover=null;s.coverChecked=true;s.netChecked=true;dropCoverCache(s.id);await store.put('songs',s);render();if(queue[qi]===s.id)updatePlayerInfo();toast('Copertina tolta');}
     if(a==='up'||a==='down'){const p=playlists.find(x=>x.id===inPl);const i=p.songIds.indexOf(id);const j=a==='up'?i-1:i+1;
       if(j>=0&&j<p.songIds.length){[p.songIds[i],p.songIds[j]]=[p.songIds[j],p.songIds[i]];await store.put('playlists',p);}closeSheet();render();}
     if(a==='rmpl'){const p=playlists.find(x=>x.id===inPl);p.songIds=p.songIds.filter(x=>x!==id);await store.put('playlists',p);closeSheet();render();toast('Tolto dalla playlist');}
@@ -755,7 +860,7 @@ function editSong(s){
     <input class="field" id="aIn" value="${esc(s.artist)}" placeholder="Artista">
     <div class="actions"><button class="pill" id="cx">Annulla</button><button class="pill accent" id="ok">Salva</button></div>`);
   $('cx').onclick=closeSheet;
-  $('ok').onclick=async()=>{s.title=$('tIn').value.trim()||s.title;s.artist=$('aIn').value.trim();await store.put('songs',s);closeSheet();render();updatePlayerInfo();};
+  $('ok').onclick=async()=>{s.title=$('tIn').value.trim()||s.title;s.artist=$('aIn').value.trim();s.nameEdited=true;await store.put('songs',s);closeSheet();render();updatePlayerInfo();};
 }
 function confirmBox(title,text,cb,okText){
   openSheet(`<h3>${title}</h3><p class="sub" style="margin:0 6px 14px;white-space:normal">${text}</p>
@@ -1181,6 +1286,7 @@ function loadSettings(){try{const s=JSON.parse(localStorage.getItem('mm-settings
   await removeTests();
   restoreResume();
   if(HAS_FOLDERS){syncFolders(true);fillDetails();}
+  setTimeout(sweepOnline,4000);
 })();
 // quando torni nell'app, cerca brani nuovi nelle cartelle (al massimo ogni 2 minuti)
 let lastScan=Date.now();

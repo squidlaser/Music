@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Base64;
 import android.content.pm.PackageManager;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -24,6 +25,8 @@ import androidx.webkit.WebViewAssetLoader;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -321,6 +324,46 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void mediaCover(String dataUrl) {
             MusicService.setCover(dataUrl);
+        }
+
+        // copertine e nomi da internet: scarica solo da iTunes e Deezer, in sottofondo;
+        // alla fine la pagina riceve mmNet(id, ok, tipo, dati in base64)
+        @JavascriptInterface
+        public void netGet(final String id, final String url) {
+            final String sid = id == null ? "" : id.replaceAll("[^A-Za-z0-9]", "");
+            new Thread(() -> {
+                HttpURLConnection c = null;
+                try {
+                    Uri u = Uri.parse(url);
+                    String h = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+                    boolean ok = "https".equals(u.getScheme()) && (h.equals("itunes.apple.com") || h.endsWith(".mzstatic.com")
+                            || h.equals("api.deezer.com") || h.endsWith(".dzcdn.net"));
+                    if (!ok) throw new Exception("indirizzo non permesso");
+                    c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(10000);
+                    c.setReadTimeout(15000);
+                    c.setRequestProperty("User-Agent", "SquidSound (app Android personale)");
+                    int code = c.getResponseCode();
+                    if (code != 200) throw new Exception("HTTP " + code);
+                    String mime = c.getContentType() == null ? "" : c.getContentType().split(";")[0].trim().replaceAll("[^A-Za-z0-9/+.-]", "");
+                    InputStream in = c.getInputStream();
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        if (out.size() > 5 * 1024 * 1024) throw new Exception("file troppo grande");
+                    }
+                    in.close();
+                    String b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                    js("window.mmNet&&mmNet('" + sid + "',true,'" + mime + "','" + b64 + "')");
+                } catch (Exception e) {
+                    String msg = String.valueOf(e.getMessage()).replaceAll("[^A-Za-z0-9 .:]", " ");
+                    js("window.mmNet&&mmNet('" + sid + "',false,'','" + msg + "')");
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+            }).start();
         }
 
         @JavascriptInterface
