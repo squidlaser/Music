@@ -368,7 +368,7 @@ function openDiag(){
 }
 
 /* ---------- Impostazioni ---------- */
-window.mmSettings={blur:1.5,spk:1,res:'mid',autoVol:true};
+window.mmSettings={blur:1.5,spk:1,sqk:.7,res:'mid',autoVol:true};
 const RES={low:{w:360,bub:10,name:'Bassa'},mid:{w:540,bub:18,name:'Media'},high:{w:900,bub:24,name:'Alta'},max:{w:0,bub:30,name:'Massima'}};
 try{Object.assign(window.mmSettings,JSON.parse(localStorage.getItem('mm-set')||'{}'));}catch(e){}
 function saveSettingsMM(){try{localStorage.setItem('mm-set',JSON.stringify(window.mmSettings));}catch(e){}}
@@ -381,6 +381,8 @@ function openSettings(){
       <div class="hint">Più alta = sfondo più definito e più bolle, ma più lavoro per il telefono.</div></div>
     <div class="set-row"><label>Grandezza cassa <span id="vSpk">${Math.round(S.spk*100)}%</span></label>
       <input type="range" id="sSpk" min="0.5" max="1.6" step="0.05" value="${S.spk}"></div>
+    <div class="set-row"><label>Grandezza calamaro <span id="vSq">${Math.round(S.sqk*100)}%</span></label>
+      <input type="range" id="sSq" min="0.4" max="1.3" step="0.05" value="${S.sqk}"></div>
     <div class="set-row"><label>Volume automatico</label>
       <div class="seg" id="sVol"><button data-v="1" class="${S.autoVol!==false?'on':''}">Sì</button><button data-v="0" class="${S.autoVol===false?'on':''}">No</button></div>
       <div class="hint">Porta tutti i brani allo stesso volume: abbassa quelli troppo forti e alza un po’ quelli bassi.</div></div>
@@ -393,13 +395,14 @@ function openSettings(){
     <button class="opt" id="sDiag" style="padding:10px 8px;font-size:15px">🩺  Diagnostica (se qualcosa non va)</button>
     <div class="actions"><button class="pill" id="sReset">Ripristina</button><button class="pill accent" id="sOk">Fatto</button></div>`);
   $('sSpk').oninput=e=>{S.spk=+e.target.value;$('vSpk').textContent=Math.round(S.spk*100)+'%';saveSettingsMM();if(window.mmRelayout)window.mmRelayout();};
+  $('sSq').oninput=e=>{S.sqk=+e.target.value;$('vSq').textContent=Math.round(S.sqk*100)+'%';saveSettingsMM();if(window.mmRelayout)window.mmRelayout();};
   $('sRes').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.res=b.dataset.r;saveSettingsMM();
     $('sRes').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));$('vRes').textContent=RES[S.res].name;
     if(window.mmRelayout)window.mmRelayout();
     const s=songs.find(x=>x.id===queue[qi]);if(s)updateCoverBg(s);});
   $('sVol').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.autoVol=b.dataset.v==='1';saveSettingsMM();
     $('sVol').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(window.mmAutoVol)window.mmAutoVol();});
-  $('sReset').onclick=()=>{S.blur=1.5;S.spk=1;S.res='mid';S.autoVol=true;S.netCovers=true;saveSettingsMM();if(window.mmAutoVol)window.mmAutoVol();if(window.mmRelayout)window.mmRelayout();
+  $('sReset').onclick=()=>{S.blur=1.5;S.spk=1;S.sqk=.7;S.res='mid';S.autoVol=true;S.netCovers=true;saveSettingsMM();if(window.mmAutoVol)window.mmAutoVol();if(window.mmRelayout)window.mmRelayout();
     const s=songs.find(x=>x.id===queue[qi]);if(s)updateCoverBg(s);openSettings();};
   $('sOk').onclick=closeSheet;
   $('sDiag').onclick=openDiag;
@@ -1311,7 +1314,8 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function sizes(){
   const n=Math.min(H*.13,W*.26,115),d=Math.min(H*.28,W*.52,240);
   const k=(window.mmSettings&&window.mmSettings.spk)||1;
-  return {sq:n,spW:Math.min(W*.42*k,165*k,W*.8)};
+  const q=(window.mmSettings&&window.mmSettings.sqk)||.7;
+  return {sq:n*q,spW:Math.min(W*.42*k,165*k,W*.8)};
 }
 function spkPos(){const {spW}=sizes();return {cx:W*.5,cy:H*.58,w:spW,h:spW*170/120};}
 function layout(){W=innerWidth;H=innerHeight;
