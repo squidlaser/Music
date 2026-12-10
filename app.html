@@ -755,6 +755,21 @@ function filtered(list){
 }
 let listMini=true;try{listMini=localStorage.getItem('mm-list-mini')!=='0';}catch(e){}
 $('listTgl').onclick=()=>{listMini=!listMini;try{localStorage.setItem('mm-list-mini',listMini?'1':'0');}catch(e){}render();};
+// doppio tap verso il centro dello schermo (non su tasti, brani o finestre): stringe/allarga l'elenco come » / «
+{let t0=null,last=null;
+  const NO='button,input,textarea,select,label,a,.row,.qrow,.sheet,header,.tabs,.player,.search,[data-a],[data-i]';
+  document.addEventListener('pointerdown',e=>{t0={x:e.clientX,y:e.clientY,t:Date.now()};},{passive:true});
+  document.addEventListener('pointerup',e=>{
+    const d=t0;t0=null;if(!d)return;
+    const now=Date.now(),x=e.clientX,y=e.clientY;
+    const ok=now-d.t<300&&Math.hypot(x-d.x,y-d.y)<12                                  // tocco veloce, non uno scorrimento
+      &&x>innerWidth*.22&&x<innerWidth*.78&&y>innerHeight*.2&&y<innerHeight*.78        // solo nella zona centrale
+      &&!(e.target.closest&&e.target.closest(NO))
+      &&!npOpen&&!window.djMode&&!$('shade').classList.contains('on')&&songs.length>0;
+    if(!ok){last=null;return;}
+    if(last&&now-last.t<350&&Math.hypot(x-last.x,y-last.y)<50){last=null;$('listTgl').onclick();}
+    else last={x,y,t:now};
+  },{passive:true});}
 function render(){
   // elenco stretto solo se c'è qualcosa da mostrare (con l'elenco vuoto servono i messaggi)
   const mini=listMini&&songs.length>0;document.body.classList.toggle('list-mini',mini);document.body.classList.toggle('list-open',!listMini&&songs.length>0);$('listTgl').textContent=mini?'»':'«';
