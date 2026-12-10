@@ -425,14 +425,14 @@ function dropCoverCache(id){const u=coverCache.get(id);if(u)URL.revokeObjectURL(
 function coverHtml(s){const u=coverURL(s);
   return u?`<div class="cover"><img src="${u}" alt="" loading="lazy"></div>`:`<div class="cover" style="${coverStyle(s.title)}">${esc((s.title[0]||'♪').toUpperCase())}</div>`;}
 function loadImg(src){return new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=src;});}
-async function shrinkImage(blob,max=1080){
+async function shrinkImage(blob,max=1400){
   // rimpicciolisce la copertina così occupa poco spazio
   const u=URL.createObjectURL(blob);
   try{const im=await loadImg(u),k=Math.min(1,max/Math.max(im.width,im.height));
     const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
     c.getContext('2d').drawImage(im,0,0,c.width,c.height);
     const keepAlpha=/png|webp|gif/i.test(blob.type||'')||/\.(png|webp|gif)$/i.test(blob.name||'');   // PNG trasparenti restano trasparenti
-    return await new Promise(r=>c.toBlob(b=>r(b||blob),keepAlpha?'image/png':'image/jpeg',.86));}
+    return await new Promise(r=>c.toBlob(b=>r(b||blob),keepAlpha?'image/png':'image/jpeg',.92));}
   finally{URL.revokeObjectURL(u);}
 }
 async function blurredBg(s){
@@ -530,7 +530,7 @@ async function searchOnline(title,artist){
   const e=encodeURIComponent(q);
   await Promise.all([
     netJSON('https://itunes.apple.com/search?media=music&entity=song&country=IT&limit=8&term='+e).then(d=>{for(const r of (d.results||[]))if(r.artworkUrl100&&r.trackName)
-      out.push({src:'iTunes',title:r.trackName,artist:r.artistName||'',album:r.collectionName||'',thumb:r.artworkUrl100,img:r.artworkUrl100.replace(/\/\d+x\d+bb\./,'/600x600bb.')});})
+      out.push({src:'iTunes',title:r.trackName,artist:r.artistName||'',album:r.collectionName||'',thumb:r.artworkUrl100,img:r.artworkUrl100.replace(/\/\d+x\d+bb\./,'/1400x1400bb.')});})
       .catch(er=>{fails++;mmLog('iTunes: '+er.message);}),
     netJSON('https://api.deezer.com/search?limit=8&q='+e,'https://api.deezer.com/search?limit=8&output=jsonp&q='+e).then(d=>{for(const r of (d.data||[]))if(r.album&&r.album.cover_medium&&r.title)
       out.push({src:'Deezer',title:r.title,artist:r.artist?r.artist.name:'',album:r.album.title||'',thumb:r.album.cover_medium,img:r.album.cover_xl||r.album.cover_big||r.album.cover_medium});})
@@ -542,7 +542,7 @@ async function searchOnline(title,artist){
 }
 async function applyOnline(s,r,names){
   let b;try{b=await netBlob(r.img);}catch(e){b=await netBlob(r.thumb);}
-  s.cover=await shrinkImage(b);s.coverChecked=true;s.netChecked=true;dropCoverCache(s.id);
+  s.cover=await shrinkImage(b);s.coverChecked=true;s.netChecked=true;s.netImg=r.img;dropCoverCache(s.id);
   if(names&&r.title){s.title=r.title;if(r.artist)s.artist=r.artist;}
   await store.put('songs',s);render();
   if(queue[qi]===s.id){updatePlayerInfo();androidCover(s);if(npOpen)npRender();}
@@ -566,6 +566,20 @@ function onlineMenu(s){
       catch(e){mmLog('copertina online: '+e.message);toast('Non riesco a scaricare la copertina');}});
   };
   $('ogo').onclick=go;$('oq').onkeydown=e=>{if(e.key==='Enter')go();};go();
+}
+// copertine scaricate prima della v1.40 (piccole): le riscarica più grandi, una volta sola
+async function upgradeCovers(){
+  try{if(localStorage.getItem('mm-hq-covers'))return;}catch(e){return;}
+  const list=songs.filter(x=>x.cover&&x.netChecked&&!x.netImg);let n=0;
+  for(const s of list){
+    const res=await searchOnline(s.title,s.artist);if(res.offline)return;   // senza internet: riprova al prossimo avvio
+    const r=res.find(x=>normT(x.title)===normT(s.title)&&normT(x.artist)===normT(s.artist));
+    if(r){try{await applyOnline(s,r,false);n++;}catch(e){}}
+    else{s.netImg='-';try{await store.put('songs',s);}catch(e){}}
+    await new Promise(r=>setTimeout(r,1500));
+  }
+  try{localStorage.setItem('mm-hq-covers','1');}catch(e){}
+  if(n)mmLog('copertine riscaricate in alta qualità: '+n);
 }
 // brani senza copertina: la cerca online da sola, uno alla volta e con calma
 let netBusy=false;
@@ -1289,7 +1303,7 @@ function loadSettings(){try{const s=JSON.parse(localStorage.getItem('mm-settings
   await removeTests();
   restoreResume();
   if(HAS_FOLDERS){syncFolders(true);fillDetails();}
-  setTimeout(sweepOnline,4000);
+  setTimeout(async()=>{await upgradeCovers();sweepOnline();},4000);
 })();
 // quando torni nell'app, cerca brani nuovi nelle cartelle (al massimo ogni 2 minuti)
 let lastScan=Date.now();
@@ -1303,7 +1317,18 @@ const cv=document.getElementById('fx'),ctx=cv.getContext('2d'),sqImg=document.ge
 let DPR=1,spkOn=0;
 let W=innerWidth,H=innerHeight,t=0,last=0,running=true,raf=0;
 let x=W*.5,y=H*.4,vx=0,vy=0,beat=0,bassAvg=0,cool=0,quiet=0,djK=0,rings=0,prevBass=0,fluxAvg=0,pump=0,spin=0,spinV=0,spinDir=1;
-let covImg=null,covCol=null;
+let covImg=null,covCol=null,covSharp=null,covSharpKey='';
+function sharpCover(tw){
+  // rimpicciolisce a metà più volte: molto più nitido che farlo tutto in una volta a ogni fotogramma
+  tw=Math.ceil(tw/32)*32;
+  if(!(tw>0)||tw>=covImg.naturalWidth*.9)return covImg;
+  const key=covImg.src+'|'+tw;if(key===covSharpKey&&covSharp)return covSharp;
+  let src=covImg,w=covImg.naturalWidth,h=covImg.naturalHeight;
+  while(w/2>=tw){const c=document.createElement('canvas');c.width=Math.round(w/2);c.height=Math.round(h/2);
+    const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);src=c;w=c.width;h=c.height;}
+  const c=document.createElement('canvas');c.width=tw;c.height=Math.round(tw*h/w);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);
+  covSharp=c;covSharpKey=key;return c;
+}
 // colore vivace della copertina (per il bagliore attorno alla cassa)
 function coverColor(im){try{const c=document.createElement('canvas');c.width=c.height=24;const x=c.getContext('2d');x.drawImage(im,0,0,24,24);
   const d=x.getImageData(0,0,24,24).data;let r=0,g=0,b=0,w=0;
@@ -1447,7 +1472,7 @@ function draw(dt){
   // la copertina del brano fa da "pelle" della cassa
   if(covImg&&covImg.naturalWidth){ctx.save();rr(4,4,112,162,26);ctx.clip();
     const kk=Math.max(112/covImg.naturalWidth,162/covImg.naturalHeight),iw=covImg.naturalWidth*kk,ih=covImg.naturalHeight*kk;
-    ctx.drawImage(covImg,4+(112-iw)/2,4+(162-ih)/2,iw,ih);
+    ctx.drawImage(sharpCover(iw*k*DPR*1.2),4+(112-iw)/2,4+(162-ih)/2,iw,ih);
     ctx.fillStyle='rgba(0,0,0,.28)';ctx.fillRect(4,4,112,162);ctx.restore();}
   if(covImg&&covCol){const c=`rgb(${covCol[0]},${covCol[1]},${covCol[2]})`;ctx.save();ctx.globalAlpha=1;ctx.shadowColor=c;ctx.shadowBlur=(14+pump*26)*spkOn;   // bordo sempre vivace, anche in pausa
     
