@@ -134,6 +134,10 @@ body.list-mini .lyr{left:100px}
 .lyr .l0,.lyr .l2{font-size:15px;color:rgba(215,255,240,.45);text-shadow:0 1px 6px #000c}
 .lyr .l1{font-size:22px;font-weight:700;color:#fff;text-shadow:0 0 18px rgba(95,240,192,.55),0 2px 8px #000d}
 .lyr.swap .l1{opacity:0;transform:translateY(8px)}
+.np-lyr{text-align:center;min-height:58px;margin:-6px 6px 12px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.np-lyr .a{font-size:19px;font-weight:700;color:#fff;text-shadow:0 0 14px rgba(95,240,192,.45)}
+.np-lyr .b{font-size:14px;color:var(--muted)}
+.lyr .st{font-size:13px;color:rgba(215,255,240,.55);text-shadow:0 1px 6px #000c}
 .lyr-full{white-space:pre-wrap;line-height:1.6;font-size:16px;margin:4px 6px 10px;color:var(--text)}
 .lyr-full .now{color:var(--accent2);font-weight:700}
 .picker{position:fixed;inset:0;z-index:44;background:rgba(2,26,21,.98);display:none;flex-direction:column}
@@ -244,6 +248,7 @@ body.list-mini .lyr{left:100px}
 <div class="np" id="np"><div class="np-in">
   <div class="np-top"><button class="ic" id="npClose" aria-label="Chiudi">⌄</button><span class="sub">In riproduzione</span><button class="ic" id="npMore" aria-label="Altro">⋮</button></div>
   <div class="np-cover" id="npCover"></div>
+  <div class="np-lyr" id="npLyr"><div class="a" id="npL1"></div><div class="b" id="npL2"></div></div>
   <div class="np-meta"><div class="info"><div class="np-title" id="npTitle"></div><div class="sub" id="npSub"></div></div><button class="np-heart" id="npFav">♡</button></div>
   <div class="bar"><input type="range" id="npSeek" min="0" max="1000" value="0"><div class="times"><span id="npCur">0:00</span><span id="npDur">0:00</span></div></div>
   <div class="ctrls">
@@ -816,7 +821,7 @@ async function pkAdd(){
 }
 
 /* ---------- Testo delle canzoni (LRCLIB: gratis, senza account) ---------- */
-let lyrCur=null,lyrId=null,lyrLine=-2,lyrTimer=null;
+let lyrCur=null,lyrId=null,lyrLine=-2,lyrTimer=null,lyrStatus='';
 function parseLRC(t){
   const out=[];for(const ln of String(t||'').split(/\r?\n/)){
     const tags=[...ln.matchAll(/\[(\d+):(\d+(?:[.,]\d+)?)\]/g)];if(!tags.length)continue;
@@ -832,30 +837,35 @@ async function fetchLyrics(s){
   let r=null;
   if(A&&s.duration)r=await get('get?track_name='+encodeURIComponent(T)+'&artist_name='+encodeURIComponent(A)+'&duration='+Math.round(s.duration));
   if(r&&(r.syncedLyrics||r.plainLyrics||r.instrumental))return r;
-  const list=await get('search?'+(A?'track_name='+encodeURIComponent(T)+'&artist_name='+encodeURIComponent(A):'q='+encodeURIComponent(T)))||[];
+  let list=await get('search?'+(A?'track_name='+encodeURIComponent(T)+'&artist_name='+encodeURIComponent(A):'q='+encodeURIComponent(T)))||[];
+  if(!list.length&&A)list=await get('search?q='+encodeURIComponent(A+' '+T))||[];
+  if(!list.length&&A)list=await get('search?track_name='+encodeURIComponent(T))||[];
   let best=null,bs=0;
   for(const x of list){if(!(x.syncedLyrics||x.plainLyrics))continue;
     let sc=A?simil(x.trackName,T)*.6+simil(x.artistName,A)*.4:simil(x.artistName+' '+x.trackName,T);
     if(s.duration&&x.duration){const d=Math.abs(x.duration-s.duration);sc+=d<=3?.15:d>15?-.3:0;}
     if(x.syncedLyrics)sc+=.05;
     if(sc>bs){bs=sc;best=x;}}
-  return bs>=.65?best:null;
+  return bs>=.55?best:null;
 }
 async function getLyrics(s,force){
-  if(!force&&s.lyr&&(!s.lyr.none||Date.now()-s.lyr.t<7*864e5))return s.lyr;
+  if(!force&&s.lyr&&(!s.lyr.none||(s.lyr.v===2&&Date.now()-s.lyr.t<7*864e5)))return s.lyr;   // i "non trovato" vecchi si riprovano
   let r;try{r=await fetchLyrics(s);}catch(e){mmLog('testo: '+e.message);return null;}   // niente internet: riprova dopo
-  s.lyr=r?{synced:r.syncedLyrics||'',plain:r.plainLyrics||'',instr:!!r.instrumental,t:Date.now()}:{none:true,t:Date.now()};
+  s.lyr=r?{synced:r.syncedLyrics||'',plain:r.plainLyrics||'',instr:!!r.instrumental,t:Date.now()}:{none:true,t:Date.now(),v:2};
+  mmLog('testo "'+(s.artist?s.artist+' - ':'')+s.title+'": '+(!r?'non trovato':r.syncedLyrics?'trovato, sincronizzato':r.instrumental?'strumentale':'trovato'));
   try{await store.put('songs',s);}catch(e){}
   return s.lyr;
 }
-function lyrShow(a,b,c){$('lyr0').textContent=a||'';$('lyr2').textContent=c||'';
+function lyrShow(a,b,c){$('lyr0').textContent=a||'';$('lyr2').textContent=c||'';$('npL1').textContent=b||'';$('npL2').textContent=c||'';
   const L=$('lyr'),one=$('lyr1');if(one.textContent===(b||''))return;
   L.classList.add('swap');setTimeout(()=>{one.textContent=b||'';L.classList.remove('swap');},180);}
 function lyrTick(){
   const L=$('lyr');
   const tb=document.querySelector('.tabs'),top=window.djMode||!tb?70:tb.getBoundingClientRect().bottom+28;
   L.style.setProperty('--lyr-t',Math.round(top)+'px');
-  if(!lyrCur||window.mmSettings.lyrics===false||npOpen){L.classList.remove('on');return;}
+  L.style.visibility=npOpen?'hidden':'';
+  if(!lyrCur||window.mmSettings.lyrics===false){if(!lyrStatus||window.mmSettings.lyrics===false){L.classList.remove('on');$('npL1').textContent='';$('npL2').textContent='';}return;}
+  L.style.visibility=npOpen?'hidden':'';
   const t=audio.currentTime+.25;let i=-1;
   if(lyrCur.lines){const ls=lyrCur.lines;let lo=0,hi=ls.length-1;while(lo<=hi){const m=(lo+hi)>>1;if(ls[m].t<=t){i=m;lo=m+1;}else hi=m-1;}
     if(i===lyrLine)return;lyrLine=i;
@@ -871,9 +881,16 @@ function lyrTick(){
 async function lyrLoad(){
   const s=songs.find(x=>x.id===queue[qi]);
   if(!s){lyrCur=null;lyrId=null;lyrTick();return;}
-  if(s.id===lyrId)return;lyrId=s.id;lyrCur=null;lyrLine=-2;$('lyr').classList.remove('on');
+  if(s.id===lyrId)return;lyrId=s.id;lyrCur=null;lyrLine=-2;lyrStatus='';$('lyr').classList.remove('on');
   if(window.mmSettings.lyrics===false)return;
-  const l=await getLyrics(s);if(lyrId!==s.id||!l||l.none||l.instr)return;
+  const status=m=>{if(lyrId!==s.id)return;lyrStatus=m;lyrShow('','','');$('lyr1').textContent='';$('lyr0').innerHTML=m?'<span class="st">'+m+'</span>':'';
+    $('lyr').classList.toggle('on',!!m);$('npL2').textContent=m||'';};
+  if(!s.lyr||s.lyr.none)status('🎤 cerco il testo…');
+  const l=await getLyrics(s);if(lyrId!==s.id)return;
+  if(!l){status('🎤 testo non disponibile: niente internet');setTimeout(()=>status(''),4000);return;}
+  if(l.none){status('🎤 testo non trovato (⋯ → Testo della canzone)');setTimeout(()=>status(''),5000);return;}
+  if(l.instr){status('🎶 brano strumentale');setTimeout(()=>status(''),4000);return;}
+  status('');lyrLine=-2;
   if(l.synced){const lines=parseLRC(l.synced);if(lines.length){lyrCur={lines};return;}}
   const plain=String(l.plain||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   if(plain.length)lyrCur={plain};
@@ -1597,9 +1614,9 @@ function ring(pw=1){
 function bubbles(n){   // ora sono calamari con gli occhiali sparati dalla cassa
   const p=spkPos(),max=Math.min(14,((RES[(window.mmSettings||{}).res]||RES.mid).bub)*.6),{sq}=sizes();
   for(let i=0;i<n&&BUBS.length<max;i++){
-    const a=(Math.random()-.5)*1.5;   // direzione: un ventaglio verso l'alto
-    BUBS.push({x0:p.cx+(Math.random()-.5)*p.w*.35,y0:p.cy-p.h*.1,S:sq*(.45+Math.random()*.4),a,
-      vx:Math.sin(a)*W*(.35+Math.random()*.35),vy:-H*(.45+Math.random()*.35),spin:(Math.random()-.5)*5,d:1.6+Math.random()*1.1,t:0});
+    const a=Math.random()*Math.PI*2,ca=Math.cos(a),sa=Math.sin(a),dist=Math.max(W,H)*(.35+Math.random()*.3);   // in tutte le direzioni (360°)
+    BUBS.push({x0:p.cx+ca*p.w*.42,y0:p.cy+sa*p.h*.4,S:sq*(.45+Math.random()*.4),a,
+      vx:ca*dist,vy:sa*dist,spin:(Math.random()-.5)*5,d:1.6+Math.random()*1.1,t:0});
   }
 }
 let sqSprite=null;
@@ -1708,8 +1725,8 @@ function draw(dt){
   // calamari sparati dalla cassa: escono veloci, rallentano, girano un po' e svaniscono
   const spr=squidSprite();
   for(let i=BUBS.length-1;i>=0;i--){const b=BUBS[i];b.t+=dt;const q=b.t/b.d;if(q>=1||!spr){BUBS.splice(i,1);continue;}
-    const e=1-Math.pow(1-q,2.2),bx=b.x0+b.vx*e,by=b.y0+b.vy*e+Math.sin(b.t*3+b.a*4)*6,sc=Math.min(1,.25+q*4);
-    ctx.save();ctx.globalAlpha=q<.7?1:1-(q-.7)/.3;ctx.translate(bx,by);ctx.rotate(b.a*.8+Math.sin(b.t*4)*.25+b.spin*q*.4);ctx.scale(sc,sc);
+    const e=1-Math.pow(1-q,2.2),bx=b.x0+b.vx*e,by=b.y0+b.vy*e+Math.sin(b.t*3+b.a*4)*4,sc=Math.min(1,.25+q*4);
+    ctx.save();ctx.globalAlpha=q<.7?1:1-(q-.7)/.3;ctx.translate(bx,by);ctx.rotate(b.a+Math.PI/2+Math.sin(b.t*4)*.25+b.spin*q*.4);   // la testa guarda dove vactx.scale(sc,sc);
     const w=b.S,h=w*spr.height/spr.width;ctx.drawImage(spr,-w/2,-h/2,w,h);ctx.restore();}
   // cerchi del tocco
   for(let i=TAPS.length-1;i>=0;i--){const c=TAPS[i];c.t+=dt||.016;
