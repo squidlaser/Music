@@ -608,10 +608,17 @@ async function applyOnline(s,r,names){
   await store.put('songs',s);render();
   if(queue[qi]===s.id){updatePlayerInfo();androidCover(s);if(npOpen)npRender();}
 }
-function onlineMenu(s){
-  openSheet(`<h3>🌐 Cerca online</h3>
+function coverMenu(s){
+  openSheet(`<h3>${s.cover?'Cambia copertina':'Scegli copertina'}</h3>
+    <button class="opt" data-c="net">🌐  Cerca online <span class="sub" style="margin-left:auto">consigliato</span></button>
+    <button class="opt" data-c="file">🖼  Dalla galleria del telefono</button>`);
+  $('sheet').querySelector('[data-c=net]').onclick=()=>onlineMenu(s,true);
+  $('sheet').querySelector('[data-c=file]').onclick=()=>{closeSheet();pickCover(s);};
+}
+function onlineMenu(s,onlyCover){
+  openSheet(`<h3>🌐 ${onlyCover?'Cerca copertina online':'Cerca online'}</h3>
     <div style="display:flex;gap:8px;align-items:center"><input class="field" id="oq" style="flex:1;margin:0" value="${esc((s.artist?s.artist+' - ':'')+cleanQ(s.title))}" placeholder="Artista - titolo"><button class="pill accent" id="ogo">Cerca</button></div>
-    <label class="sub" style="display:flex;gap:8px;align-items:center;margin:10px 6px;white-space:normal"><input type="checkbox" id="onames" checked> Metti anche titolo e artista ufficiali</label>
+    <label class="sub" style="display:flex;gap:8px;align-items:center;margin:10px 6px;white-space:normal"><input type="checkbox" id="onames" ${onlyCover?'':'checked'}> Metti anche titolo e artista ufficiali</label>
     <div id="ores"></div>`);
   let tok=0;
   const go=async()=>{const my=++tok,v=$('oq').value.trim();if(!v)return;
@@ -1060,7 +1067,7 @@ function songMenu(id){
     if(a==='edit') editSong(s);
     if(a==='online') onlineMenu(s);
     if(a==='lyrics') lyricsMenu(s);
-    if(a==='cover'){closeSheet();pickCover(s);}
+    if(a==='cover')coverMenu(s);
     if(a==='nocover'){closeSheet();s.cover=null;s.coverChecked=true;s.netChecked=true;dropCoverCache(s.id);await store.put('songs',s);render();if(queue[qi]===s.id)updatePlayerInfo();toast('Copertina tolta');}
     if(a==='up'||a==='down'){const p=playlists.find(x=>x.id===inPl);const i=p.songIds.indexOf(id);const j=a==='up'?i-1:i+1;
       if(j>=0&&j<p.songIds.length){[p.songIds[i],p.songIds[j]]=[p.songIds[j],p.songIds[i]];await store.put('playlists',p);}closeSheet();render();}
