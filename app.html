@@ -105,7 +105,18 @@
   .ic.big svg{width:28px;height:28px}
 
   /* sheets */
-  .picker{position:fixed;inset:0;z-index:44;background:rgba(6,25,46,.98);display:none;flex-direction:column}
+  .lyr{position:fixed;left:12px;right:12px;top:var(--lyr-t,140px);z-index:1;pointer-events:none;text-align:center;
+  display:flex;flex-direction:column;align-items:center;gap:6px;transition:opacity .5s,top .4s,left .3s;opacity:0}
+.lyr.on{opacity:1}
+body.list-open .lyr{opacity:0!important}
+body.list-mini .lyr{left:100px}
+.lyr div{max-width:600px;line-height:1.25;transition:opacity .35s,transform .35s;text-wrap:balance}
+.lyr .l0,.lyr .l2{font-size:15px;color:rgba(220,240,255,.42);text-shadow:0 1px 6px #000c}
+.lyr .l1{font-size:22px;font-weight:700;color:#fff;text-shadow:0 0 18px rgba(120,210,255,.55),0 2px 8px #000d}
+.lyr.swap .l1{opacity:0;transform:translateY(8px)}
+.lyr-full{white-space:pre-wrap;line-height:1.6;font-size:16px;margin:4px 6px 10px;color:var(--text)}
+.lyr-full .now{color:var(--accent2);font-weight:700}
+.picker{position:fixed;inset:0;z-index:44;background:rgba(6,25,46,.98);display:none;flex-direction:column}
 .picker.on{display:flex}
 .pk-top{display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 12px 8px}
 .pk-back{background:var(--panel2);padding:9px 14px;border-radius:999px;font-weight:600;font-size:15px;flex:none}
@@ -226,6 +237,7 @@
   <h4 id="npQh">Prossimi</h4>
   <div id="npQueue"></div>
 </div></div>
+<div class="lyr" id="lyr"><div class="l0" id="lyr0"></div><div class="l1" id="lyr1"></div><div class="l2" id="lyr2"></div></div>
 <div class="picker" id="picker"></div>
 <div class="shade" id="shade"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
@@ -401,6 +413,9 @@ function openSettings(){
     <div class="set-row"><label>Volume automatico</label>
       <div class="seg" id="sVol"><button data-v="1" class="${S.autoVol!==false?'on':''}">Sì</button><button data-v="0" class="${S.autoVol===false?'on':''}">No</button></div>
       <div class="hint">Porta tutti i brani allo stesso volume: abbassa quelli troppo forti e alza un po’ quelli bassi.</div></div>
+    <div class="set-row"><label>Testo delle canzoni</label>
+      <div class="seg" id="sLyr"><button data-v="1" class="${S.lyrics!==false?'on':''}">Sì</button><button data-v="0" class="${S.lyrics===false?'on':''}">No</button></div>
+      <div class="hint">Mostra le parole sullo sfondo, a tempo con la musica (da LRCLIB, serve internet la prima volta). Il testo completo è nel menu ⋯ del brano.</div></div>
     <div class="set-row"><label>Copertine e nomi da internet</label>
       <div class="seg" id="sNet"><button data-v="1" class="${S.netCovers!==false?'on':''}">Sì</button><button data-v="0" class="${S.netCovers===false?'on':''}">No</button></div>
       <div class="hint">Ai brani senza copertina la cerca da sola su iTunes e Deezer e mette titolo e artista ufficiali (se non li hai cambiati tu). Serve internet.</div>
@@ -417,10 +432,12 @@ function openSettings(){
     const s=songs.find(x=>x.id===queue[qi]);if(s)updateCoverBg(s);});
   $('sVol').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.autoVol=b.dataset.v==='1';saveSettingsMM();
     $('sVol').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(window.mmAutoVol)window.mmAutoVol();});
-  $('sReset').onclick=()=>{S.blur=1.5;S.spk=1;S.sqk=.7;S.res='mid';S.autoVol=true;S.netCovers=true;saveSettingsMM();if(window.mmAutoVol)window.mmAutoVol();if(window.mmRelayout)window.mmRelayout();
+  $('sReset').onclick=()=>{S.blur=1.5;S.spk=1;S.sqk=.7;S.res='mid';S.autoVol=true;S.netCovers=true;S.lyrics=true;saveSettingsMM();if(window.mmAutoVol)window.mmAutoVol();if(window.mmRelayout)window.mmRelayout();
     const s=songs.find(x=>x.id===queue[qi]);if(s)updateCoverBg(s);openSettings();};
   $('sOk').onclick=closeSheet;
   $('sDiag').onclick=openDiag;
+  $('sLyr').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.lyrics=b.dataset.v==='1';saveSettingsMM();
+    $('sLyr').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));lyrId=null;lyrLoad();});
   $('sNet').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.netCovers=b.dataset.v==='1';saveSettingsMM();
     $('sNet').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(S.netCovers)sweepOnline();});
   $('sNetGo').onclick=()=>{closeSheet();for(const x of songs)if(!x.cover&&x.coverChecked)x.netChecked=false;toast('Cerco le copertine…');runOnline(true);};
@@ -558,7 +575,7 @@ async function searchOnline(title,artist){
 async function applyOnline(s,r,names){
   let b;try{b=await netBlob(r.img);}catch(e){b=await netBlob(r.thumb);}
   s.cover=await shrinkImage(b);s.coverChecked=true;s.netChecked=true;s.netImg=r.img;dropCoverCache(s.id);
-  if(names&&r.title){s.title=r.title;if(r.artist)s.artist=r.artist;}
+  if(names&&r.title){s.title=r.title;if(r.artist)s.artist=r.artist;if(s.lyr&&s.lyr.none)delete s.lyr;if(lyrId===s.id)lyrId=null;}
   await store.put('songs',s);render();
   if(queue[qi]===s.id){updatePlayerInfo();androidCover(s);if(npOpen)npRender();}
 }
@@ -786,6 +803,85 @@ async function pkAdd(){
   saveHidden();pkClose();render();toast(n===1?'1 brano aggiunto':n+' brani aggiunti');fillDetails();
 }
 
+/* ---------- Testo delle canzoni (LRCLIB: gratis, senza account) ---------- */
+let lyrCur=null,lyrId=null,lyrLine=-2,lyrTimer=null;
+function parseLRC(t){
+  const out=[];for(const ln of String(t||'').split(/\r?\n/)){
+    const tags=[...ln.matchAll(/\[(\d+):(\d+(?:[.,]\d+)?)\]/g)];if(!tags.length)continue;
+    const txt=ln.replace(/\[[^\]]*\]/g,'').trim();
+    for(const m of tags)out.push({t:+m[1]*60+parseFloat(m[2].replace(',','.')),x:txt});}
+  return out.sort((a,b)=>a.t-b.t);
+}
+async function fetchLyrics(s){
+  const base='https://lrclib.net/api/',A=cleanQ(s.artist||''),T=cleanQ(s.title||'');if(!T)return null;
+  const get=async u=>{
+    if(!NATIVE_NET()){const r=await fetch(base+u);if(r.status===404)return null;if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}
+    try{return JSON.parse(await (await netBlob(base+u)).text());}catch(e){if(/HTTP 404/.test(e.message))return null;throw e;}};
+  let r=null;
+  if(A&&s.duration)r=await get('get?track_name='+encodeURIComponent(T)+'&artist_name='+encodeURIComponent(A)+'&duration='+Math.round(s.duration));
+  if(r&&(r.syncedLyrics||r.plainLyrics||r.instrumental))return r;
+  const list=await get('search?'+(A?'track_name='+encodeURIComponent(T)+'&artist_name='+encodeURIComponent(A):'q='+encodeURIComponent(T)))||[];
+  let best=null,bs=0;
+  for(const x of list){if(!(x.syncedLyrics||x.plainLyrics))continue;
+    let sc=A?simil(x.trackName,T)*.6+simil(x.artistName,A)*.4:simil(x.artistName+' '+x.trackName,T);
+    if(s.duration&&x.duration){const d=Math.abs(x.duration-s.duration);sc+=d<=3?.15:d>15?-.3:0;}
+    if(x.syncedLyrics)sc+=.05;
+    if(sc>bs){bs=sc;best=x;}}
+  return bs>=.65?best:null;
+}
+async function getLyrics(s,force){
+  if(!force&&s.lyr&&(!s.lyr.none||Date.now()-s.lyr.t<7*864e5))return s.lyr;
+  let r;try{r=await fetchLyrics(s);}catch(e){mmLog('testo: '+e.message);return null;}   // niente internet: riprova dopo
+  s.lyr=r?{synced:r.syncedLyrics||'',plain:r.plainLyrics||'',instr:!!r.instrumental,t:Date.now()}:{none:true,t:Date.now()};
+  try{await store.put('songs',s);}catch(e){}
+  return s.lyr;
+}
+function lyrShow(a,b,c){$('lyr0').textContent=a||'';$('lyr2').textContent=c||'';
+  const L=$('lyr'),one=$('lyr1');if(one.textContent===(b||''))return;
+  L.classList.add('swap');setTimeout(()=>{one.textContent=b||'';L.classList.remove('swap');},180);}
+function lyrTick(){
+  const L=$('lyr');
+  const tb=document.querySelector('.tabs'),top=window.djMode||!tb?70:tb.getBoundingClientRect().bottom+28;
+  L.style.setProperty('--lyr-t',Math.round(top)+'px');
+  if(!lyrCur||window.mmSettings.lyrics===false||npOpen){L.classList.remove('on');return;}
+  const t=audio.currentTime+.25;let i=-1;
+  if(lyrCur.lines){const ls=lyrCur.lines;let lo=0,hi=ls.length-1;while(lo<=hi){const m=(lo+hi)>>1;if(ls[m].t<=t){i=m;lo=m+1;}else hi=m-1;}
+    if(i===lyrLine)return;lyrLine=i;
+    const x=k=>k>=0&&k<ls.length?ls[k].x:'';
+    L.classList.toggle('on',i>=0||t>1);
+    lyrShow(x(i-1),i<0?'♪':(x(i)||'♪'),x(i+1));
+  }else{ // testo non sincronizzato: avanza in proporzione al tempo
+    const ls=lyrCur.plain,d=audio.duration||0;if(!d)return;
+    i=Math.min(ls.length-1,Math.floor(Math.max(0,(t-d*.06))/(d*.9)*ls.length));if(i===lyrLine)return;lyrLine=i;
+    L.classList.add('on');lyrShow(ls[i-1],ls[i],ls[i+1]);
+  }
+}
+async function lyrLoad(){
+  const s=songs.find(x=>x.id===queue[qi]);
+  if(!s){lyrCur=null;lyrId=null;lyrTick();return;}
+  if(s.id===lyrId)return;lyrId=s.id;lyrCur=null;lyrLine=-2;$('lyr').classList.remove('on');
+  if(window.mmSettings.lyrics===false)return;
+  const l=await getLyrics(s);if(lyrId!==s.id||!l||l.none||l.instr)return;
+  if(l.synced){const lines=parseLRC(l.synced);if(lines.length){lyrCur={lines};return;}}
+  const plain=String(l.plain||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  if(plain.length)lyrCur={plain};
+}
+if(!lyrTimer)lyrTimer=setInterval(lyrTick,120);
+function lyricsMenu(s){
+  openSheet(`<h3>🎤 Testo</h3><div class="sub" style="margin:0 6px 8px;white-space:normal">${esc(s.title)} · ${esc(s.artist||'')}</div><div id="lyrBox"><p class="sub" style="margin:6px">Cerco il testo…</p></div>
+    <div class="actions"><button class="pill" id="lyrAgain">🔄 Cerca di nuovo</button><button class="pill accent" id="lyrOk">Chiudi</button></div>`);
+  $('lyrOk').onclick=closeSheet;
+  const show=async force=>{const box=$('lyrBox');if(!box)return;box.innerHTML='<p class="sub" style="margin:6px">Cerco il testo…</p>';
+    const l=await getLyrics(s,force);if(!$('lyrBox'))return;
+    if(!l){box.innerHTML='<p class="sub" style="margin:6px;white-space:normal">Niente internet: riprova quando sei connesso.</p>';return;}
+    if(l.instr){box.innerHTML='<p class="sub" style="margin:6px">Brano strumentale: niente testo 🎶</p>';return;}
+    const txt=l.plain||parseLRC(l.synced).map(x=>x.x).join('\n');
+    if(!txt.trim()){box.innerHTML='<p class="sub" style="margin:6px;white-space:normal">Testo non trovato. Se titolo o artista sono scritti male, correggili (✏️ o 🌐) e riprova.</p>';return;}
+    box.innerHTML=`<div class="lyr-full">${esc(txt)}</div><p class="sub" style="margin:0 6px 6px">Testo da LRCLIB${l.synced?' · sincronizzato':''}</p>`;
+    if(force&&queue[qi]===s.id){lyrId=null;lyrLoad();}};
+  $('lyrAgain').onclick=()=>show(true);show(false);
+}
+
 /* ---------- Preferiti e ascolti ---------- */
 let STATS={};try{STATS=JSON.parse(localStorage.getItem('mm-stats')||'{}');}catch(e){}
 let statsT=null;
@@ -910,6 +1006,7 @@ function songMenu(id){
     <button class="opt" data-a="addpl">➕  Aggiungi a playlist</button>
     <button class="opt" data-a="cover">🖼  ${s.cover?'Cambia copertina':'Scegli copertina'}</button>
     ${s.cover?'<button class="opt" data-a="nocover">🚫  Togli copertina</button>':''}
+    <button class="opt" data-a="lyrics">🎤  Testo della canzone</button>
     <button class="opt" data-a="online">🌐  Cerca copertina e nomi online</button>
     <button class="opt" data-a="edit">✏️  Modifica titolo e artista</button>
     ${inPl?'<button class="opt" data-a="up">⬆️  Sposta su</button><button class="opt" data-a="down">⬇️  Sposta giù</button><button class="opt danger" data-a="rmpl">➖  Togli dalla playlist</button>':''}
@@ -921,6 +1018,7 @@ function songMenu(id){
     if(a==='addpl') pickPlaylist(id);
     if(a==='edit') editSong(s);
     if(a==='online') onlineMenu(s);
+    if(a==='lyrics') lyricsMenu(s);
     if(a==='cover'){closeSheet();pickCover(s);}
     if(a==='nocover'){closeSheet();s.cover=null;s.coverChecked=true;s.netChecked=true;dropCoverCache(s.id);await store.put('songs',s);render();if(queue[qi]===s.id)updatePlayerInfo();toast('Copertina tolta');}
     if(a==='up'||a==='down'){const p=playlists.find(x=>x.id===inPl);const i=p.songIds.indexOf(id);const j=a==='up'?i-1:i+1;
@@ -965,7 +1063,7 @@ function editSong(s){
     <input class="field" id="aIn" value="${esc(s.artist)}" placeholder="Artista">
     <div class="actions"><button class="pill" id="cx">Annulla</button><button class="pill accent" id="ok">Salva</button></div>`);
   $('cx').onclick=closeSheet;
-  $('ok').onclick=async()=>{s.title=$('tIn').value.trim()||s.title;s.artist=$('aIn').value.trim();s.nameEdited=true;await store.put('songs',s);closeSheet();render();updatePlayerInfo();};
+  $('ok').onclick=async()=>{s.title=$('tIn').value.trim()||s.title;s.artist=$('aIn').value.trim();s.nameEdited=true;delete s.lyr;if(lyrId===s.id)lyrId=null;await store.put('songs',s);closeSheet();render();updatePlayerInfo();};
 }
 function confirmBox(title,text,cb,okText){
   openSheet(`<h3>${title}</h3><p class="sub" style="margin:0 6px 14px;white-space:normal">${text}</p>
@@ -1160,7 +1258,7 @@ document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&wind
 audio.addEventListener('play',djUpdate);audio.addEventListener('pause',djUpdate);
 
 function updatePlayerInfo(){
-  setTimeout(djUpdate,0);setTimeout(npRender,0);
+  setTimeout(djUpdate,0);setTimeout(npRender,0);setTimeout(lyrLoad,0);
   const s=songs.find(x=>x.id===queue[qi]); if(!s) return;
   $('player').classList.remove('hidden');
   $('pTitle').textContent=s.title; $('pSub').textContent=s.artist||'Artista sconosciuto';

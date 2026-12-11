@@ -380,12 +380,12 @@ public class MainActivity extends Activity {
                     Uri u = Uri.parse(url);
                     String h = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
                     boolean ok = "https".equals(u.getScheme()) && (h.equals("itunes.apple.com") || h.endsWith(".mzstatic.com")
-                            || h.equals("api.deezer.com") || h.endsWith(".dzcdn.net"));
+                            || h.equals("api.deezer.com") || h.endsWith(".dzcdn.net") || h.equals("lrclib.net"));
                     if (!ok) throw new Exception("indirizzo non permesso");
                     c = (HttpURLConnection) new URL(url).openConnection();
                     c.setConnectTimeout(10000);
                     c.setReadTimeout(15000);
-                    c.setRequestProperty("User-Agent", "SquidSound (app Android personale)");
+                    c.setRequestProperty("User-Agent", "SquidSound (https://squidlaser.github.io/Music/)");
                     int code = c.getResponseCode();
                     if (code != 200) throw new Exception("HTTP " + code);
                     String mime = c.getContentType() == null ? "" : c.getContentType().split(";")[0].trim().replaceAll("[^A-Za-z0-9/+.-]", "");
