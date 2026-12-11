@@ -221,6 +221,14 @@ body.list-mini .lyr{left:100px}
   body.list-mini main .row{padding:6px;gap:0;justify-content:center}
   body.list-mini main .back{font-size:0;padding:4px 0 10px;justify-content:center;width:100%}
   body.list-mini main .back::before{content:'‹';font-size:30px;line-height:1;color:var(--text)}
+
+  /* tasti piatti: niente sfumature, rilievi né ombre */
+  .pill,.add-btn,.pk-back,.fx-btn,.tgl,.hdr-r .fx-btn,.seg button,.sw-knob,.ic.big{box-shadow:none!important;text-shadow:none!important}
+  .pill,.pk-back,.fx-btn:not(.hdr-r .fx-btn),.tgl{background:#0d4538!important}
+  .pill.accent,.add-btn,.hdr-r .fx-btn,.sw-knob,.seg button.on{background:#5ff0c0!important}
+  .pill:active,.pk-back:active,.tgl:active{background:#125646!important}
+  .pill.accent:active,.add-btn:active,.hdr-r .fx-btn:active{background:#4fdcae!important}
+  .sw{box-shadow:none!important}
 </style>
 </head>
 <body>
