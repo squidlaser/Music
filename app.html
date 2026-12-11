@@ -32,7 +32,15 @@
     box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 14px rgba(95,240,192,.25)}
   .pill.accent:active,.add-btn:active{background:#4fdcae!important}
   .pill:disabled{opacity:.45}
-  .fx-btn,.tgl{border-radius:10px!important;border:1px solid rgba(95,240,192,.28)!important;background:rgba(10,58,48,.88)!important;box-shadow:inset 0 1px 0 rgba(200,255,235,.08),0 3px 10px rgba(0,0,0,.28)}
+  .hdr-r .fx-btn{border-radius:10px!important;background:linear-gradient(180deg,#7ff5cf,#4fdcae)!important;border:1px solid rgba(200,255,235,.55)!important;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 14px rgba(95,240,192,.25)!important;color:#02231b}
+  .tgl{color:var(--text)}
+  /* emoji tutte nere: su sfondo scuro stanno in un riquadro menta, sui tasti menta da sole */
+  .emo{display:inline-grid;place-items:center;width:1.7em;height:1.7em;border-radius:7px;background:var(--accent);vertical-align:middle;flex:none;line-height:1;font-size:.9em}
+  .emo>span{filter:grayscale(1) brightness(0);line-height:1}
+  .hdr-r .fx-btn .emo,.add-btn .emo,.pill.accent .emo,.seg button.on .emo,.toast .emo{background:none;width:auto;height:auto;font-size:1em}
+  .cover .emo{width:76%;height:76%;border-radius:9px}
+  .fx-btn:not(.hdr-r .fx-btn),.tgl{border-radius:10px!important;border:1px solid rgba(95,240,192,.28)!important;background:rgba(10,58,48,.88)!important;box-shadow:inset 0 1px 0 rgba(200,255,235,.08),0 3px 10px rgba(0,0,0,.28)}
   .fx-btn:active,.tgl:active{transform:scale(.95)}
   .sheet h3{font-size:24px!important}
   /* Brani / Playlist: interruttore che scorre */
@@ -757,8 +765,8 @@ function addMenu(){
     <button class="opt" data-a="folder">📁  Aggiungi una cartella <span class="sub" style="margin-left:auto">consigliato</span></button>
     ${ANDR.listAudio?'<button class="opt" data-a="phone">🎵  Scegli brani dal telefono</button>':''}
     <button class="opt" data-a="files">☁️  Da Drive o altre app <span class="sub" style="margin-left:auto">vengono copiati</span></button>
-    ${fs.length?`<h3 style="margin-top:14px">Cartelle collegate</h3>`+fs.map((f,i)=>`<div class="opt" style="cursor:default">📂  <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(f.name)}</span><button class="mini more" data-rm="${i}" aria-label="Scollega">✕</button></div>`).join('')+
-      `<button class="opt" data-a="scan">🔄  Cerca brani nuovi adesso</button>`:''}
+    ${fs.length?`<h3 style="margin-top:14px">Cartelle collegate</h3>`+fs.map((f,i)=>`<div class="opt" style="cursor:default">📂  <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(f.name)}</span><button class="mini more" data-rm="${i}" aria-label="Scollega">✕</button></div>`).join('')
+      :''}
     <p class="sub" style="white-space:normal;margin:8px 6px 0">Con le cartelle i brani non vengono copiati: non occupano spazio due volte e i nuovi file compaiono da soli.</p>`);
   $('sheet').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;closeSheet();
     if(a==='folder')ANDR.pickFolder();else if(a==='files')$('fileIn').click();else if(a==='phone')audioPicker();else syncFolders(false);});
@@ -931,7 +939,7 @@ function countPlay(){
 }
 const AUTO={
   __fav:{name:'❤️ Preferiti',ids:()=>songs.filter(s=>isFav(s.id)).sort((a,b)=>a.title.localeCompare(b.title)).map(s=>s.id)},
-  __recent:{name:'🕘 Ascoltati di recente',ids:()=>songs.filter(s=>STATS[s.id]&&STATS[s.id].l).sort((a,b)=>STATS[b.id].l-STATS[a.id].l).slice(0,50).map(s=>s.id)},
+  __recent:{name:'⌛ Ascoltati di recente',ids:()=>songs.filter(s=>STATS[s.id]&&STATS[s.id].l).sort((a,b)=>STATS[b.id].l-STATS[a.id].l).slice(0,50).map(s=>s.id)},
   __top:{name:'🔥 Più ascoltati',ids:()=>songs.filter(s=>STATS[s.id]&&STATS[s.id].p).sort((a,b)=>STATS[b.id].p-STATS[a.id].p).slice(0,50).map(s=>s.id)}
 };
 function viewIds(){
@@ -974,7 +982,7 @@ $('listTgl').onclick=()=>{listMini=!listMini;try{localStorage.setItem('mm-list-m
   },{passive:true});}
 function render(){
   // elenco stretto solo se c'è qualcosa da mostrare (con l'elenco vuoto servono i messaggi)
-  const mini=listMini&&songs.length>0;document.body.classList.toggle('list-mini',mini);document.body.classList.toggle('list-open',!listMini&&songs.length>0);$('listTgl').textContent=mini?'»':'«';
+  const mini=listMini&&songs.length>0;document.body.classList.toggle('list-mini',mini);document.body.classList.toggle('list-open',!listMini&&songs.length>0);if(!$('listTgl').querySelector('svg'))$('listTgl').innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===view.tab));$('tabSw').classList.toggle('pl',view.tab==='playlists');
   $('searchBox').style.display=(view.tab==='songs'||view.playlist)?'flex':'none';
   const L=$('list'); let h='';
@@ -1827,6 +1835,29 @@ if(!window.AndroidApp&&'serviceWorker' in navigator&&location.protocol==='https:
 if(!window.AndroidApp)addEventListener('keydown',e=>{
   if(e.code!=='Space'||e.target.closest('input,textarea'))return;
   const p=document.getElementById('playBtn');if(p&&!document.getElementById('player').classList.contains('hidden')){e.preventDefault();p.click();}});
+</script>
+<script>
+/* ---------- tutte le emoji diventano figure nere ---------- */
+(()=>{
+  const RE=/(\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic}️?)*)/u,REg=new RegExp(RE.source,'gu');
+  const SKIP=new Set(['SCRIPT','STYLE','TEXTAREA','INPUT','OPTION','TITLE','CANVAS']);
+  function wrap(root){
+    const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>{const p=n.parentNode;
+      if(!p||SKIP.has(p.nodeName)||(p.classList&&p.parentNode&&p.parentNode.classList&&p.parentNode.classList.contains('emo'))||!RE.test(n.nodeValue))return NodeFilter.FILTER_REJECT;return NodeFilter.FILTER_ACCEPT;}});
+    const list=[];while(w.nextNode())list.push(w.currentNode);
+    for(const n of list){const f=document.createDocumentFragment();
+      for(const part of n.nodeValue.split(REg)){if(!part)continue;
+        if(RE.test(part)&&part.replace(REg,'')===''){const o=document.createElement('span');o.className='emo';const i=document.createElement('span');i.textContent=part;o.appendChild(i);f.appendChild(o);}
+        else f.appendChild(document.createTextNode(part));}
+      n.parentNode.replaceChild(f,n);}
+  }
+  let pend=null;
+  const run=()=>{const t=pend;pend=null;for(const x of t)if(x.isConnected)wrap(x);};
+  new MutationObserver(ms=>{if(!pend){pend=new Set();requestAnimationFrame(run);}
+    for(const m of ms){const t=m.type==='characterData'?m.target.parentNode:m.target;if(t&&!(t.classList&&t.classList.contains('emo')))pend.add(t);}
+  }).observe(document.body,{childList:true,subtree:true,characterData:true});
+  wrap(document.body);
+})();
 </script>
 </body>
 </html>
