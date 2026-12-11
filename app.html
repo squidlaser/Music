@@ -608,10 +608,36 @@ async function applyOnline(s,r,names){
   await store.put('songs',s);render();
   if(queue[qi]===s.id){updatePlayerInfo();androidCover(s);if(npOpen)npRender();}
 }
+// copertina da Google Immagini: sul telefono si apre dentro l'app (tieni premuto sulla foto); sul computer si incolla
+let webCoverTarget=null;
+async function setCoverBlob(s,blob){
+  s.cover=await shrinkImage(blob);s.coverChecked=true;s.netChecked=true;dropCoverCache(s.id);await store.put('songs',s);
+  render();if(queue[qi]===s.id){updatePlayerInfo();try{androidCover(s);}catch(e){}}toast('Copertina aggiornata');
+}
+window.mmWebCover=async b64=>{const s=webCoverTarget;webCoverTarget=null;if(!b64||!s)return;
+  try{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);await setCoverBlob(s,new Blob([u],{type:'image/jpeg'}));}
+  catch(e){mmLog('copertina Google: '+e.message);toast('Non riesco a usare questa immagine');}};
+function googleCover(s){
+  const q=((s.artist?cleanQ(s.artist)+' ':'')+cleanQ(s.title)+' cover').trim();
+  if(window.AndroidApp&&window.AndroidApp.searchCoverWeb){closeSheet();webCoverTarget=s;window.AndroidApp.searchCoverWeb(q);return;}
+  window.open('https://www.google.com/search?tbm=isch&q='+encodeURIComponent(q),'_blank');
+  openSheet(`<h3>🔎 Copertina da Google</h3>
+    <p class="sub" style="white-space:normal;margin:0 6px 12px">Nella scheda di Google che si è aperta: clicca l'immagine, poi tasto destro → <b>Copia immagine</b>. Torna qui e premi <b>Incolla</b> (o Ctrl+V).</p>
+    <div class="actions"><button class="pill" id="gcNo">Annulla</button><button class="pill accent" id="gcPaste">📋 Incolla immagine</button></div>`);
+  const done=()=>{document.removeEventListener('paste',onPaste);};
+  const use=async blob=>{done();closeSheet();try{await setCoverBlob(s,blob);}catch(e){toast('Non riesco a usare questa immagine');}};
+  const onPaste=e=>{const it=[...(e.clipboardData||{}).items||[]].find(x=>x.type.startsWith('image/'));if(it){e.preventDefault();use(it.getAsFile());}};
+  document.addEventListener('paste',onPaste);
+  $('gcNo').onclick=()=>{done();closeSheet();};
+  $('gcPaste').onclick=async()=>{try{for(const it of await navigator.clipboard.read()){const t=it.types.find(x=>x.startsWith('image/'));if(t){use(await it.getType(t));return;}}
+    toast('Negli appunti non c\'è un\'immagine: copiala da Google e riprova');}catch(e){toast('Premi Ctrl+V per incollare l\'immagine');}};
+}
 function coverMenu(s){
   openSheet(`<h3>${s.cover?'Cambia copertina':'Scegli copertina'}</h3>
-    <button class="opt" data-c="net">🌐  Cerca online <span class="sub" style="margin-left:auto">consigliato</span></button>
+    <button class="opt" data-c="g">🔎  Cerca su Google Immagini</button>
+    <button class="opt" data-c="net">🌐  Cerca negli album (iTunes, Deezer)</button>
     <button class="opt" data-c="file">🖼  Dalla galleria del telefono</button>`);
+  $('sheet').querySelector('[data-c=g]').onclick=()=>googleCover(s);
   $('sheet').querySelector('[data-c=net]').onclick=()=>onlineMenu(s,true);
   $('sheet').querySelector('[data-c=file]').onclick=()=>{closeSheet();pickCover(s);};
 }

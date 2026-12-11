@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
     private static final int SAVE_BACKUP = 3;
     private static final int OPEN_BACKUP = 4;
     private static final int REQ_AUDIO = 6;
+    private static final int WEB_COVER = 7;
     private volatile String audioJson = "[]";
     private volatile String scanJson = "[]";
     private String backupOut = null, backupIn = null;
@@ -146,6 +147,28 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == WEB_COVER) {
+            if (resultCode != RESULT_OK) { js("window.mmWebCover&&mmWebCover('')"); return; }
+            new Thread(() -> {
+                try {
+                    java.io.File f = new java.io.File(getCacheDir(), ImageSearchActivity.RESULT_FILE);
+                    byte[] b;
+                    try (java.io.FileInputStream fi = new java.io.FileInputStream(f)) {
+                        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = fi.read(buf)) > 0) bo.write(buf, 0, n);
+                        b = bo.toByteArray();
+                    }
+                    f.delete();
+                    js("window.mmWebCover&&mmWebCover('" + Base64.encodeToString(b, Base64.NO_WRAP) + "')");
+                } catch (Exception e) {
+                    MusicService.nlog("copertina da Google non letta: " + e.getMessage());
+                    js("window.mmWebCover&&mmWebCover('')");
+                }
+            }).start();
+            return;
+        }
         if (requestCode == PICK_FOLDER) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 Library.addFolder(this, data.getData());
@@ -339,6 +362,16 @@ public class MainActivity extends Activity {
 
         // copertine e nomi da internet: scarica solo da iTunes e Deezer, in sottofondo;
         // alla fine la pagina riceve mmNet(id, ok, tipo, dati in base64)
+        // ---------- copertina da Google Immagini ----------
+        @JavascriptInterface
+        public void searchCoverWeb(final String query) {
+            runOnUiThread(() -> {
+                Intent i = new Intent(MainActivity.this, ImageSearchActivity.class);
+                i.putExtra(ImageSearchActivity.EXTRA_Q, query == null ? "" : query);
+                startActivityForResult(i, WEB_COVER);
+            });
+        }
+
         // ---------- selettore brani dentro l'app ----------
         @JavascriptInterface
         public boolean hasAudioPerm() {
