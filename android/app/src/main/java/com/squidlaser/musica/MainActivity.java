@@ -362,6 +362,22 @@ public class MainActivity extends Activity {
 
         // copertine e nomi da internet: scarica solo da iTunes e Deezer, in sottofondo;
         // alla fine la pagina riceve mmNet(id, ok, tipo, dati in base64)
+        // l'audio esce da cuffie/casse Bluetooth? (hanno più ritardo)
+        @JavascriptInterface
+        public boolean btAudio() {
+            try {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+                if (Build.VERSION.SDK_INT >= 23) {
+                    for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) {
+                        int t = d.getType();
+                        if (t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == 26 /* BLE_HEADSET */ || t == 27 /* BLE_SPEAKER */) return true;
+                    }
+                    return false;
+                }
+                return am.isBluetoothA2dpOn();
+            } catch (Exception e) { return false; }
+        }
+
         // ---------- copertina da Google Immagini ----------
         @JavascriptInterface
         public void searchCoverWeb(final String query) {

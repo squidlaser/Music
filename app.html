@@ -448,6 +448,9 @@ function openSettings(){
       <input type="range" id="sSpk" min="0.5" max="1.6" step="0.05" value="${S.spk}"></div>
     <div class="set-row"><label>Grandezza calamari <span id="vSq">${Math.round(S.sqk*100)}%</span></label>
       <input type="range" id="sSq" min="0.4" max="1.3" step="0.05" value="${S.sqk}"></div>
+    <div class="set-row"><label>Sincronizzazione <span id="vSync"></span></label>
+      <input type="range" id="sSync" min="-200" max="400" step="10">
+      <div class="hint">Se la cassa batte <b>prima</b> della musica sposta a destra, se batte <b>dopo</b> sposta a sinistra. Con le cuffie Bluetooth si regola a parte.</div></div>
     <div class="set-row"><label>Volume automatico</label>
       <div class="seg" id="sVol"><button data-v="1" class="${S.autoVol!==false?'on':''}">Sì</button><button data-v="0" class="${S.autoVol===false?'on':''}">No</button></div>
       <div class="hint">Porta tutti i brani allo stesso volume: abbassa quelli troppo forti e alza un po’ quelli bassi.</div></div>
@@ -463,6 +466,9 @@ function openSettings(){
     <button class="opt" id="sDiag" style="padding:10px 8px;font-size:15px">🩺  Diagnostica (se qualcosa non va)</button>
     <div class="actions"><button class="pill" id="sReset">Ripristina</button><button class="pill accent" id="sOk">Fatto</button></div>`);
   $('sSpk').oninput=e=>{S.spk=+e.target.value;$('vSpk').textContent=Math.round(S.spk*100)+'%';saveSettingsMM();if(window.mmRelayout)window.mmRelayout();};
+  {const bt=!!(window.AndroidApp&&window.AndroidApp.btAudio&&window.AndroidApp.btAudio()),key=bt?'syncBt':'syncSpk',lab=bt?'cuffie Bluetooth':'altoparlante';
+   const show=()=>{const v=S[key]||0;$('vSync').textContent=lab+': '+(v>0?'+':'')+v+' ms';};
+   $('sSync').value=S[key]||0;show();$('sSync').oninput=e=>{S[key]=+e.target.value;show();saveSettingsMM();if(window.mmSyncReset)window.mmSyncReset();};}
   $('sSq').oninput=e=>{S.sqk=+e.target.value;$('vSq').textContent=Math.round(S.sqk*100)+'%';saveSettingsMM();if(window.mmRelayout)window.mmRelayout();};
   $('sRes').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.res=b.dataset.r;saveSettingsMM();
     $('sRes').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));$('vRes').textContent=RES[S.res].name;
@@ -470,7 +476,7 @@ function openSettings(){
     const s=songs.find(x=>x.id===queue[qi]);if(s)updateCoverBg(s);});
   $('sVol').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.autoVol=b.dataset.v==='1';saveSettingsMM();
     $('sVol').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(window.mmAutoVol)window.mmAutoVol();});
-  $('sReset').onclick=()=>{S.blur=1.5;S.spk=1;S.sqk=.7;S.res='mid';S.autoVol=true;S.netCovers=true;S.lyrics=true;saveSettingsMM();if(window.mmAutoVol)window.mmAutoVol();if(window.mmRelayout)window.mmRelayout();
+  $('sReset').onclick=()=>{S.blur=1.5;S.spk=1;S.sqk=.7;S.syncBt=0;S.syncSpk=0;S.res='mid';S.autoVol=true;S.netCovers=true;S.lyrics=true;saveSettingsMM();if(window.mmAutoVol)window.mmAutoVol();if(window.mmRelayout)window.mmRelayout();
     const s=songs.find(x=>x.id===queue[qi]);if(s)updateCoverBg(s);openSettings();};
   $('sOk').onclick=closeSheet;
   $('sDiag').onclick=openDiag;
@@ -1195,7 +1201,7 @@ function ensureAnalyser(){
   try{
     if(!actx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
       actx=new AC();const src=actx.createMediaElementSource(audio);analyser=actx.createAnalyser();
-      analyser.fftSize=1024;analyser.smoothingTimeConstant=.3;fbuf=new Uint8Array(analyser.frequencyBinCount);
+      analyser.fftSize=1024;analyser.smoothingTimeConstant=0;fbuf=new Uint8Array(analyser.frequencyBinCount);
       // brano -> volume automatico -> limitatore -> altoparlante; analizzatori in ascolto prima del volume
       normGain=actx.createGain();limiter=actx.createDynamicsCompressor();meter=actx.createAnalyser();meter.fftSize=2048;mbuf=new Float32Array(meter.fftSize);
       src.connect(analyser);src.connect(meter);src.connect(normGain);normGain.connect(limiter);limiter.connect(actx.destination);
@@ -1586,7 +1592,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&HAS_FOLDE
 const cv=document.getElementById('fx'),ctx=cv.getContext('2d'),sqImg=document.getElementById('sq');
 let DPR=1,spkOn=0;
 let W=innerWidth,H=innerHeight,t=0,last=0,running=true,raf=0;
-let x=W*.5,y=H*.4,vx=0,vy=0,beat=0,bassAvg=0,cool=0,quiet=0,djK=0,rings=0,prevBass=0,fluxAvg=0,pump=0,spin=0,spinV=0,spinDir=1;
+let kickAvg=0,x=W*.5,y=H*.4,vx=0,vy=0,beat=0,bassAvg=0,cool=0,quiet=0,djK=0,rings=0,prevBass=0,fluxAvg=0,pump=0,spin=0,spinV=0,spinDir=1;
 let covImg=null,covCol=null,covSharp=null,covSharpKey='';
 function sharpCover(tw){
   // rimpicciolisce a metà più volte: molto più nitido che farlo tutto in una volta a ogni fotogramma
@@ -1789,18 +1795,31 @@ function draw(dt){
     if(c.t>.9)TAPS.splice(i,1);}
   ctx.globalAlpha=1;
 }
+const MUH=[];   // ultimi valori della musica, per guardarli in ritardo come li senti
+function syncDelay(){   // secondi tra quando il suono viene analizzato e quando esce dall'altoparlante/cuffie
+  const S=window.mmSettings||{},bt=!!(window.AndroidApp&&window.AndroidApp.btAudio&&window.AndroidApp.btAudio());
+  let auto=0;try{if(actx)auto=(actx.outputLatency||0)+(actx.baseLatency||0);}catch(e){}
+  if(!auto)auto=window.AndroidApp?.12:.04;
+  if(bt)auto=Math.max(auto,.25);
+  const extra=((bt?S.syncBt:S.syncSpk)||0)/1000;
+  return Math.max(0,Math.min(1.2,auto+extra));
+}
+let syncD=0,syncT=0;window.mmSyncReset=()=>{syncT=0;};
 function step(dt){
   t+=dt;
-  const mu=(window.musicFx&&window.musicFx.read())||{level:0,bass:0,playing:false};
+  const raw=(window.musicFx&&window.musicFx.read())||{level:0,bass:0,playing:false};
+  if((syncT-=dt)<=0){syncT=1;syncD=syncDelay();}
+  const now=performance.now();MUH.push({t:now,m:raw});while(MUH.length>2&&MUH[1].t<now-syncD*1000)MUH.shift();
+  const mu=!raw.playing?raw:(MUH[0].t<=now-syncD*1000+20?MUH[0].m:{level:0,bass:0,kick:0,playing:true});
   // ritmo
   beat*=Math.exp(-5*dt);cool-=dt;
   let kick=0;
   // a tempo: si cerca il momento esatto in cui il basso "colpisce" (attacco del colpo)
   pump*=Math.exp(-10*dt);
   if(mu.playing){bassAvg+=(mu.bass-bassAvg)*Math.min(1,dt*2.5);quiet+=dt;
-    const flux=Math.max(0,mu.kick-prevBass);fluxAvg+=(flux-fluxAvg)*Math.min(1,dt*3);
-    const hit=flux>fluxAvg*2.5+.03&&mu.kick>.3&&cool<=0,fill=quiet>2&&mu.level>.04&&cool<=0;
-    if(hit||fill){kick=hit?Math.min(1,.5+flux*4):.3;beat=Math.max(beat,kick);pump=Math.max(pump,kick);cool=.3;quiet=0;ring(kick);bubbles(hit?1+Math.round(kick*2):1);}
+    const flux=Math.max(0,mu.kick-prevBass);fluxAvg+=(flux-fluxAvg)*Math.min(1,dt*3);kickAvg+=(mu.kick-kickAvg)*Math.min(1,dt*1.2);
+    const hit=flux>Math.max(.035,fluxAvg*2.2)&&mu.kick>kickAvg*1.12&&mu.kick>.25&&cool<=0;
+    if(hit){kick=Math.min(1,.5+flux*4);beat=Math.max(beat,kick);pump=Math.max(pump,kick);cool=.22;quiet=0;ring(kick);bubbles(1+Math.round(kick*2));}
     pump=Math.max(pump,Math.min(1,(mu.bass-bassAvg)*2.5));}
   prevBass=mu.kick||0;
   djK+=((window.djMode?1:0)-djK)*Math.min(1,dt*2);
