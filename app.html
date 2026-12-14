@@ -1201,7 +1201,8 @@ function ensureAnalyser(){
   try{
     if(!actx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
       actx=new AC();const src=actx.createMediaElementSource(audio);analyser=actx.createAnalyser();
-      analyser.fftSize=1024;analyser.smoothingTimeConstant=0;fbuf=new Uint8Array(analyser.frequencyBinCount);
+      analyser.fftSize=1024;analyser.smoothingTimeConstant=0;analyser.minDecibels=-85;analyser.maxDecibels=-8;   // più margine: i colpi forti non arrivano tutti al massimo
+      fbuf=new Uint8Array(analyser.frequencyBinCount);
       // brano -> volume automatico -> limitatore -> altoparlante; analizzatori in ascolto prima del volume
       normGain=actx.createGain();limiter=actx.createDynamicsCompressor();meter=actx.createAnalyser();meter.fftSize=2048;mbuf=new Float32Array(meter.fftSize);
       src.connect(analyser);src.connect(meter);src.connect(normGain);normGain.connect(limiter);limiter.connect(actx.destination);
@@ -1592,7 +1593,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&HAS_FOLDE
 const cv=document.getElementById('fx'),ctx=cv.getContext('2d'),sqImg=document.getElementById('sq');
 let DPR=1,spkOn=0;
 let W=innerWidth,H=innerHeight,t=0,last=0,running=true,raf=0;
-let kickAvg=0,x=W*.5,y=H*.4,vx=0,vy=0,beat=0,bassAvg=0,cool=0,quiet=0,djK=0,rings=0,prevBass=0,fluxAvg=0,pump=0,spin=0,spinV=0,spinDir=1;
+let kickAvg=0,hitAvg=0,x=W*.5,y=H*.4,vx=0,vy=0,beat=0,bassAvg=0,cool=0,quiet=0,djK=0,rings=0,prevBass=0,fluxAvg=0,pump=0,spin=0,spinV=0,spinDir=1;
 let covImg=null,covCol=null,covSharp=null,covSharpKey='';
 function sharpCover(tw){
   // rimpicciolisce a metà più volte: molto più nitido che farlo tutto in una volta a ogni fotogramma
@@ -1669,13 +1670,13 @@ paintSky();
 const RINGS=[],BUBS=[],TAPS=[];
 function ring(pw=1){
   if(RINGS.length>=4)return;const p=spkPos();
-  RINGS.push({x:p.cx,y:p.cy+p.h*.16,R:Math.min(p.w*.35*(5+pw*7),Math.max(W,H)*.65),lw:1.5+pw*1.5,t:0});
+  RINGS.push({x:p.cx,y:p.cy,r0:Math.max(p.w,p.h)*.42,R:Math.min(p.w*.35*(4+pw*8),Math.max(W,H)*.6),lw:1+pw*1.5,a:.12+pw*.25,t:0});
 }
-function bubbles(n){   // ora sono calamari con gli occhiali sparati dalla cassa
-  const p=spkPos(),max=Math.min(14,((RES[(window.mmSettings||{}).res]||RES.mid).bub)*.6),{sq}=sizes();
+function bubbles(n,str=.5){   // calamari con gli occhiali sparati dalla cassa
+  const p=spkPos(),max=Math.min(18,((RES[(window.mmSettings||{}).res]||RES.mid).bub)*.8),{sq}=sizes();
   for(let i=0;i<n&&BUBS.length<max;i++){
-    const a=Math.random()*Math.PI*2,ca=Math.cos(a),sa=Math.sin(a),dist=Math.max(W,H)*(.35+Math.random()*.3);   // in tutte le direzioni (360°)
-    BUBS.push({x0:p.cx+ca*p.w*.42,y0:p.cy+sa*p.h*.4,S:sq*(.45+Math.random()*.4),a,
+    const a=Math.random()*Math.PI*2,ca=Math.cos(a),sa=Math.sin(a),dist=Math.max(W,H)*(.25+str*.25+Math.random()*.2);   // in tutte le direzioni (360°)
+    BUBS.push({x0:p.cx+ca*p.w*.42,y0:p.cy+sa*p.h*.4,S:sq*(.4+str*.25+Math.random()*.3),a,
       vx:ca*dist,vy:sa*dist,spin:(Math.random()-.5)*5,d:1.6+Math.random()*1.1,t:0});
   }
 }
@@ -1767,9 +1768,8 @@ function draw(dt){
   ctx.restore();
   // onde della cassa
   for(let i=RINGS.length-1;i>=0;i--){const r=RINGS[i];r.t+=dt;const q=r.t/1.5;if(q>=1){RINGS.splice(i,1);continue;}
-    const e=1-Math.pow(1-q,2),rad=r.R*(.08+.92*e);
-    ctx.globalAlpha=1-q;ctx.lineWidth=r.lw;ctx.strokeStyle='rgba(160,255,220,.85)';ctx.beginPath();ctx.arc(r.x,r.y,rad,0,Math.PI*2);ctx.stroke();
-    const q2=(r.t-.14)/1.5;if(q2>0){const e2=1-Math.pow(1-q2,2);ctx.globalAlpha=(1-q2)*.6;ctx.strokeStyle='#fff';ctx.lineWidth=r.lw*.8;ctx.beginPath();ctx.arc(r.x,r.y,r.R*(.08+.92*e2),0,Math.PI*2);ctx.stroke();}}
+    const e=1-Math.pow(1-q,2.2),rad=(r.r0||0)+(r.R-(r.r0||0))*e;
+    ctx.globalAlpha=(1-q)*(r.a||.3);ctx.lineWidth=r.lw;ctx.strokeStyle='rgb(160,255,220)';ctx.beginPath();ctx.arc(r.x,r.y,rad,0,Math.PI*2);ctx.stroke();}
   ctx.globalAlpha=1;
   // (il calamaro che nuotava è stato tolto: ora la cassa spara calamari)
   if(false){const S=st.S,h=S*sqImg.naturalHeight/sqImg.naturalWidth;
@@ -1819,7 +1819,15 @@ function step(dt){
   if(mu.playing){bassAvg+=(mu.bass-bassAvg)*Math.min(1,dt*2.5);quiet+=dt;
     const flux=Math.max(0,mu.kick-prevBass);fluxAvg+=(flux-fluxAvg)*Math.min(1,dt*3);kickAvg+=(mu.kick-kickAvg)*Math.min(1,dt*1.2);
     const hit=flux>Math.max(.035,fluxAvg*2.2)&&mu.kick>kickAvg*1.12&&mu.kick>.25&&cool<=0;
-    if(hit){kick=Math.min(1,.5+flux*4);beat=Math.max(beat,kick);pump=Math.max(pump,kick);cool=.22;quiet=0;ring(kick);bubbles(1+Math.round(kick*2));}
+    if(hit){
+      // forza del colpo: quanto sale di colpo rispetto al solito + quanto è forte il basso
+      // (i valori sono in decibel: 0,1 in più = circa 7 dB, cioè un colpo molto più forte del solito)
+      if(!hitAvg)hitAvg=mu.kick;
+      const str=Math.max(.1,Math.min(1,.5+(mu.kick-hitAvg)*8));
+      hitAvg+=(mu.kick-hitAvg)*.12;
+      kick=.45+str*.55;beat=Math.max(beat,kick);pump=Math.max(pump,kick);cool=.22;quiet=0;
+      ring(str);if(str>.7)setTimeout(()=>ring(str*.7),90);
+      bubbles(1+Math.round(str*str*5),str);}
     pump=Math.max(pump,Math.min(1,(mu.bass-bassAvg)*2.5));}
   prevBass=mu.kick||0;
   djK+=((window.djMode?1:0)-djK)*Math.min(1,dt*2);
