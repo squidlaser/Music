@@ -1670,7 +1670,7 @@ paintSky();
 const RINGS=[],BUBS=[],TAPS=[];
 function ring(pw=1){
   if(RINGS.length>=4)return;const p=spkPos();
-  RINGS.push({x:p.cx,y:p.cy,r0:Math.max(p.w,p.h)*.42,R:Math.min(p.w*.35*(4+pw*8),Math.max(W,H)*.6),lw:1+pw*1.5,a:.12+pw*.25,t:0});
+  RINGS.push({x:p.cx,y:p.cy,r0:Math.max(p.w,p.h)*.42,R:Math.min(p.w*.35*(4+pw*8),Math.max(W,H)*.6),lw:1+pw*1.5,a:.12+pw*.25,t:0,pw,ph:[Math.random()*6.28,Math.random()*6.28,Math.random()*6.28],sp:Math.random()<.5?1:-1});
 }
 function bubbles(n,str=.5){   // calamari con gli occhiali sparati dalla cassa
   const p=spkPos(),max=Math.min(18,((RES[(window.mmSettings||{}).res]||RES.mid).bub)*.8),{sq}=sizes();
@@ -1769,7 +1769,13 @@ function draw(dt){
   // onde della cassa
   for(let i=RINGS.length-1;i>=0;i--){const r=RINGS[i];r.t+=dt;const q=r.t/1.5;if(q>=1){RINGS.splice(i,1);continue;}
     const e=1-Math.pow(1-q,2.2),rad=(r.r0||0)+(r.R-(r.r0||0))*e;
-    ctx.globalAlpha=(1-q)*(r.a||.3);ctx.lineWidth=r.lw;ctx.strokeStyle='rgb(160,255,220)';ctx.beginPath();ctx.arc(r.x,r.y,rad,0,Math.PI*2);ctx.stroke();}
+    ctx.globalAlpha=(1-q)*(r.a||.3);ctx.lineWidth=r.lw;ctx.strokeStyle='rgb(160,255,220)';ctx.lineJoin='round';
+    // onda distorta: il raggio ondeggia con tre "bozzi" che si muovono e crescono mentre l'onda si allarga
+    const ph=r.ph||[0,0,0],amp=rad*(.035+.06*(r.pw||.5))*(.4+.6*e),wt=r.t*(r.sp||1),N=72;ctx.beginPath();
+    for(let j=0;j<=N;j++){const a=j/N*Math.PI*2;
+      const d=Math.sin(a*3+ph[0]+wt*2.2)*.55+Math.sin(a*5-ph[1]-wt*3.1)*.3+Math.sin(a*8+ph[2]+wt*4.3)*.15;
+      const rr=rad+d*amp,px=r.x+Math.cos(a)*rr,py=r.y+Math.sin(a)*rr;j?ctx.lineTo(px,py):ctx.moveTo(px,py);}
+    ctx.stroke();}
   ctx.globalAlpha=1;
   // (il calamaro che nuotava è stato tolto: ora la cassa spara calamari)
   if(false){const S=st.S,h=S*sqImg.naturalHeight/sqImg.naturalWidth;
